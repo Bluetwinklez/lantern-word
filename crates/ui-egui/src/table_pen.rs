@@ -212,7 +212,7 @@ impl CanvasTool for TablePenCanvasTool<'_> {
     /// A crosshair with the tool's icon riding beside it.
     fn cursor(&self, _cx: &ToolContext<'_>) -> Cursor {
         let icon =
-            if self.app.canvas.table_tool == Some(TableTool::Erase) { IconId::new("lantern-word.eraser") } else { IconId::new("lantern-word.pencil") };
+            if self.app.canvas.table_tool == Some(TableTool::Erase) { IconId::new("lantern_word.eraser") } else { IconId::new("lantern_word.pencil") };
         Cursor::Painted(PaintedCursor::pointer_tool(PointerGlyph::Crosshair, icon))
     }
 

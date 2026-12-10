@@ -275,7 +275,7 @@ fn controls(app: &mut WordApp, ui: &mut Ui, fit: usize) -> Option<egui::Rect> {
             }
         };
         let _ = Row::new().show(ui, |ui, _| {
-            let out = IconButton::new(IconId::new("lantern-word.minus"))
+            let out = IconButton::new(IconId::new("lantern_word.minus"))
                 .label(tl!("Zoom Out").to_string())
                 .tooltip(TooltipSpec::new(tl!("Zoom Out").to_string()))
                 .show(ui);
@@ -300,7 +300,7 @@ fn controls(app: &mut WordApp, ui: &mut Ui, fit: usize) -> Option<egui::Rect> {
                     let _ = app.run(command, json!({"value": (*v * 100.0).round()}));
                 }
             }
-            let out = IconButton::new(IconId::new("lantern-word.plus"))
+            let out = IconButton::new(IconId::new("lantern_word.plus"))
                 .label(tl!("Zoom In").to_string())
                 .tooltip(TooltipSpec::new(tl!("Zoom In").to_string()))
                 .show(ui);

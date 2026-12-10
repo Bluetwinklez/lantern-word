@@ -18,7 +18,7 @@ lantern = { workspace = true, features = [
     "text-find", "web-api", "web-host", "window",
 ] }
 lantern-html = { workspace = true }
-lantern-fonts-build = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "e6b7e8875cc43c4def0014a641d212546af3823c" }
+lantern-fonts-build = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "6fb002e179f1216913849db0003070918ea593f2" }
 lantern-word-geom = { workspace = true, features = ["image"] }
 lantern-word-doc = { workspace = true }
 lantern-word-fonts = { workspace = true }
@@ -78,7 +78,7 @@ lantern-ui-test-kit = { workspace = true }
 lantern = { workspace = true, features = ["ui-testing"] }
 
 [build-dependencies]
-lantern-fonts-build = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "e6b7e8875cc43c4def0014a641d212546af3823c", features = ["subset"] }
+lantern-fonts-build = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "6fb002e179f1216913849db0003070918ea593f2", features = ["subset"] }
 serde_json = { workspace = true }
 toml = "1"
 

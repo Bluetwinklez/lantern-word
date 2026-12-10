@@ -83,7 +83,7 @@ pub(super) fn columns_items(ui: &mut Ui, app: &mut WordApp) {
 /// Fills the Layout ribbon tab (Page Setup, Paragraph, Arrange).
 pub(super) fn layout(row: &mut RibbonRow<'_>, app: &mut WordApp) {
     row.group(
-        RibbonGroup::new("layout.pageSetup", tl!("Page Setup"), IconId::new("lantern-word.more").into()).launcher(CommandRef::new("layout.pageSetup")),
+        RibbonGroup::new("layout.pageSetup", tl!("Page Setup"), IconId::new("lantern_word.more").into()).launcher(CommandRef::new("layout.pageSetup")),
         |ui| {
             // Text Direction works on what the caret is in: table cells, a text box, else the section.
             let dir = lantern_word_engine::cmd::page::text_direction_at(&app.session);
@@ -221,7 +221,7 @@ pub(super) fn layout(row: &mut RibbonRow<'_>, app: &mut WordApp) {
             });
         },
     );
-    row.group(RibbonGroup::new("layout.arrange", tl!("Arrange"), IconId::new("lantern-word.more").into()), |ui| {
+    row.group(RibbonGroup::new("layout.arrange", tl!("Arrange"), IconId::new("lantern_word.more").into()), |ui| {
         Button::command(CommandRef::new("arrange.position")).icon(IconId::new("position")).arrangement(Arrangement::Stacked).show(ui);
         wrap_menu(ui, app);
         Stack::new().gap(Gap::Tight).show(ui, |ui, _| {

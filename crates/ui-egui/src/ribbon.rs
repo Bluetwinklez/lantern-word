@@ -160,7 +160,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) -> RibbonOutput<String> {
         // The strip lays these out start to end, so Share, the old strip's outermost button, comes last. Comments and
         // Editing are plain (ghost) buttons, as in v0.18.1; Share is a filled accent button.
         StripEnd::command(tl!("Comments").to_string(), IconSpec::svg(IconId::new("comment")), CommandRef::new("view.commentsPane")),
-        StripEnd::menu(editing_label.to_string(), IconSpec::svg(IconId::new("lantern-word.pencil")), &modes),
+        StripEnd::menu(editing_label.to_string(), IconSpec::svg(IconId::new("lantern_word.pencil")), &modes),
         StripEnd::command(
             tl!("Share").to_string(),
             IconSpec::svg(IconId::new("share")),

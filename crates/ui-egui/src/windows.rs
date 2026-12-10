@@ -70,7 +70,7 @@ mod channel_title_tests {
 
 /// The id of the container that shows window `id`; the window host names its viewport by it.
 fn window_container_id(id: WindowId) -> egui::Id {
-    egui::Id::unique(("lantern-word.window", id.get()))
+    egui::Id::unique(("lantern_word.window", id.get()))
 }
 
 /// An open window.
@@ -622,7 +622,7 @@ impl WordApp {
             let main = windowless && self.windows.main_window == Some(id);
             if main {
                 // Every frame, so the place is saved as the user moves or sizes the window.
-                window = window.remember(SaveKey::new("lantern-word.main_window"));
+                window = window.remember(SaveKey::new("lantern_word.main_window"));
             }
             if place && let Some(rect) = self.cascade_from(ui, id, step) {
                 window = window.first_placed(rect);

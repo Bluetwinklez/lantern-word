@@ -20,7 +20,7 @@ use super::{PrintPage, layout_key, preview_options};
 use crate::WordApp;
 
 /// The salt of the preview's thumbnail store.
-const SALT: &str = "lantern-word.print_preview";
+const SALT: &str = "lantern_word.print_preview";
 
 /// The store the sheets are drawn into. Its side limit is the GPU's, so a sheet never asks for more than a
 /// texture can hold (#6284). A store keeps the options it was first made with, so the limit is part of the salt:

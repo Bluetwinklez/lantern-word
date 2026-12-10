@@ -433,7 +433,7 @@ fn local_storage() -> Option<web_sys::Storage> {
 }
 
 /// The `localStorage` key of the Normal template (#4237): the `Normal.dotx` bytes, base64.
-const NORMAL_KEY: &str = "lantern-word.normal";
+const NORMAL_KEY: &str = "lantern_word.normal";
 
 /// The Normal template in `localStorage` under [`NORMAL_KEY`], apart from the preferences so a
 /// damaged or oversized template never costs them. `localStorage` writes a value whole.

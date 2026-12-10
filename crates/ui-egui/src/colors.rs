@@ -34,7 +34,7 @@ pub const RECENT_MAX: usize = 10;
 /// The dialog key More Colors… opens its dialog under, and the key of its entry in
 /// `WordApp::more_colors`. One More Colors dialog is open at a time, so one key serves every
 /// drop-down.
-const MORE_KEY: &str = "lantern-word.moreColors";
+const MORE_KEY: &str = "lantern_word.moreColors";
 
 /// Cells to a row of the theme colours.
 const THEME_PER_ROW: usize = 10;

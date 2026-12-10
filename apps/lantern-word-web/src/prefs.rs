@@ -21,7 +21,7 @@ pub fn open() -> (SharedSettings<Prefs>, lantern::settings::LoadReport) {
     let options = OpenOptions::new(Location::Dir("lantern-word".into()))
         .files(Arc::new(LocalStorageFiles::new(MAX_STORED)))
         .debounce(Duration::ZERO)
-        .legacy(vec![LegacyFile { paths: vec!["lantern-word.ui".into()], parse: legacy_ui_json_slots }]);
+        .legacy(vec![LegacyFile { paths: vec!["lantern_word.ui".into()], parse: legacy_ui_json_slots }]);
     let (store, report) = SettingsStore::open_with(options);
     (SharedSettings::new(store), report)
 }

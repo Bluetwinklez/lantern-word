@@ -261,7 +261,7 @@ pub(crate) fn math_key(key: &str) -> u64 {
 
 /// The thumbnails the equation pictures are made and kept in, one set for the whole context.
 pub(crate) fn math_thumbnails(ctx: &egui::Context) -> Thumbnails<u64> {
-    Thumbnails::in_context(ctx, "lantern-word.math", ThumbnailOptions::new())
+    Thumbnails::in_context(ctx, "lantern_word.math", ThumbnailOptions::new())
 }
 
 /// The picture request for a tile `rect`: sized by its short side. The picture is fitted into the rect, so a

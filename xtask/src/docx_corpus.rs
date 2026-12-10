@@ -23,7 +23,7 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use serde_json::Value;
 
-const SCHEMA: &str = "lantern-word.docx-corpus/v1";
+const SCHEMA: &str = "lantern_word.docx-corpus/v1";
 const DEFAULT_TIMEOUT_SECS: u64 = 60;
 const MAX_TIMEOUT_SECS: u64 = 3600;
 const MAX_FILE_BYTES: u64 = 512 * 1024 * 1024;
@@ -866,13 +866,13 @@ mod tests {
         let a = FileReport::new("b/second.docx".into(), 20).finish();
         let b = FileReport::new("a/first.docx".into(), 10).finish();
         let report = Report::new("corpus/docx".into(), vec![a, b]);
-        assert_eq!(report.schema, "lantern-word.docx-corpus/v1");
+        assert_eq!(report.schema, "lantern_word.docx-corpus/v1");
         assert_eq!(report.files.first().map(|f| f.file.as_str()), Some("a/first.docx"));
         assert_eq!(report.files.get(1).map(|f| f.file.as_str()), Some("b/second.docx"));
         assert_eq!(report.totals.files, 2);
         assert_eq!(report.totals.bytes, 30);
         let value = serde_json::to_value(&report).unwrap();
-        assert_eq!(value["schema"], "lantern-word.docx-corpus/v1");
+        assert_eq!(value["schema"], "lantern_word.docx-corpus/v1");
         for key in [
             "file",
             "bytes",

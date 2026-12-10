@@ -144,15 +144,15 @@ pub(super) fn insert(row: &mut RibbonRow<'_>, app: &mut WordApp) {
             }
         });
     });
-    row.group(RibbonGroup::new("Links", crate::tl!("Links"), IconId::new("lantern-word.link").into()), |ui| {
+    row.group(RibbonGroup::new("Links", crate::tl!("Links"), IconId::new("lantern_word.link").into()), |ui| {
         Stack::new().gap(Gap::Tight).show(ui, |ui, _| {
             Button::command(CommandRef::with_params("ui.dialog", json!({"name": "link"})))
                 .label(crate::tl!("Link"))
-                .icon(IconId::new("lantern-word.link"))
+                .icon(IconId::new("lantern_word.link"))
                 .show(ui);
             Button::command(CommandRef::with_params("ui.dialog", json!({"name": "bookmark"})))
                 .label(crate::tl!("Bookmark"))
-                .icon(IconId::new("lantern-word.bookmark"))
+                .icon(IconId::new("lantern_word.bookmark"))
                 .show(ui);
             Button::command(CommandRef::with_params("insert.crossReference", json!({})))
                 .label(crate::tl!("Cross-reference"))

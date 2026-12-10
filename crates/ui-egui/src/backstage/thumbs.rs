@@ -16,7 +16,7 @@ pub(crate) fn page_aspect(region: &lantern_word_geom::Region) -> (u16, u16) {
 
 /// The salt every reader of the File page's thumbnails asks the store with, so New, Home and the
 /// recent rows share one loader and one set of pictures.
-const SALT: &str = "lantern-word.templates";
+const SALT: &str = "lantern_word.templates";
 
 /// The File page's thumbnail store: one per context, found by its salt (no app field, no static).
 pub(crate) fn store(ctx: &egui::Context) -> Thumbnails<ThumbKey> {

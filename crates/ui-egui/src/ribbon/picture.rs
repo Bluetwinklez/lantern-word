@@ -27,7 +27,7 @@ const ADJUST_AND_STYLE_ICONS: [&str; 5] = ["darkMode", "colors", "watermark", "s
 /// Fills the Picture Format tab's Adjust, Picture Styles, Accessibility (Alt Text), Arrange and Size groups.
 pub(super) fn picture_format(row: &mut RibbonRow<'_>, app: &mut WordApp) {
     let primary_picture = super::has_picture_selected(&app.session);
-    row.group(RibbonGroup::new("picture.adjust", tl!("Adjust"), IconId::new("lantern-word.more").into()), |ui| {
+    row.group(RibbonGroup::new("picture.adjust", tl!("Adjust"), IconId::new("lantern_word.more").into()), |ui| {
         let stacked = |label: &'static str, icon: &'static str, tip: &'static str| {
             Button::new(tl!(label)).icon(IconId::new(icon)).tooltip(tl!(tip)).arrangement(Arrangement::Stacked)
         };
@@ -101,7 +101,7 @@ pub(super) fn picture_format(row: &mut RibbonRow<'_>, app: &mut WordApp) {
                 .show(ui);
         });
     });
-    row.group(RibbonGroup::new("picture.styles", tl!("Picture Styles"), IconId::new("lantern-word.more").into()), |ui| {
+    row.group(RibbonGroup::new("picture.styles", tl!("Picture Styles"), IconId::new("lantern_word.more").into()), |ui| {
         let styles = Button::new(tl!("Styles"))
             .icon(IconId::new(ADJUST_AND_STYLE_ICONS[3]))
             .tooltip(tl!("Frames and effects"))
@@ -131,7 +131,7 @@ pub(super) fn picture_format(row: &mut RibbonRow<'_>, app: &mut WordApp) {
         return;
     }
     alt_text_group(row);
-    row.group(RibbonGroup::new("picture.arrange", tl!("Arrange"), IconId::new("lantern-word.more").into()), |ui| {
+    row.group(RibbonGroup::new("picture.arrange", tl!("Arrange"), IconId::new("lantern_word.more").into()), |ui| {
         Button::command(CommandRef::new("arrange.position")).icon(IconId::new("position")).arrangement(Arrangement::Stacked).show(ui);
         wrap_menu(ui, app);
         Stack::new().gap(Gap::Tight).show(ui, |ui, _| {
@@ -141,7 +141,7 @@ pub(super) fn picture_format(row: &mut RibbonRow<'_>, app: &mut WordApp) {
         });
     });
     // The launcher opens the Size dialog: scale, Lock aspect ratio, the original size (#2573).
-    row.group(RibbonGroup::new("picture.size", tl!("Size"), IconId::new("lantern-word.more").into()).launcher(CommandRef::new("picture.size")), |ui| {
+    row.group(RibbonGroup::new("picture.size", tl!("Size"), IconId::new("lantern_word.more").into()).launcher(CommandRef::new("picture.size")), |ui| {
         let (media, w0, h0, crop0, alt0) = match lantern_word_engine::cmd::objects::selected(&app.session) {
             Some((at, lantern_word_doc::para::InlineObject::Image { media, w, h, float, alt, crop, .. })) => {
                 let (w, h) = drawn_frame_size(&mut app.session, &at, (w, h, &float));
@@ -159,7 +159,7 @@ pub(super) fn picture_format(row: &mut RibbonRow<'_>, app: &mut WordApp) {
             Row::new().show(ui, |ui, _| {
                 ToggleButton::command(CommandRef::new("ui.crop"))
                     .label(tl!("Crop"))
-                    .icon(IconId::new("lantern-word.crop"))
+                    .icon(IconId::new("lantern_word.crop"))
                     .selected(crate::crop::active(app).is_some())
                     .show(ui);
                 for (i, side) in ["L", "T", "R", "B"].into_iter().enumerate() {

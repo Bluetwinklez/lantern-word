@@ -17,7 +17,7 @@ use lantern_nightly::AppProfileSpec;
 pub const APP_ID: &str = "lantern-word";
 pub const DISPLAY_NAME: &str = "Lantern Word";
 pub const STABLE_PACKAGE_ID: &str = "io.github.bluetwinklez.lantern-word";
-pub const NIGHTLY_PACKAGE_ID: &str = "io.github.bluetwinklez.lantern-word.nightly";
+pub const NIGHTLY_PACKAGE_ID: &str = "io.github.bluetwinklez.lantern_word.nightly";
 pub const STABLE_DIR_NAMES: &[&str] = &["lantern-word", "Lantern Word", "lantern-fonts", "Lantern Fonts"];
 pub const FORBIDDEN_ENV_VARS: &[&str] = &["LANTERN_WORD_PROFILE_DIR"];
 pub const FOLDER_ONLY_ENTRIES: &[&str] = &["recovery", "logs", "fonts", "Templates", "FontStore"];
