@@ -1,0 +1,10 @@
+# Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE.
+[package]
+name = "lantern-word-control-key"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Lantern Word control-port key file: where it lives and how to read it (shared by the app and the MCP bridge)"
+
+[lints]
+workspace = true

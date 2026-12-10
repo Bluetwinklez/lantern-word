@@ -1,0 +1,33 @@
+# Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE.
+[package]
+name = "lantern-word-layout"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Lantern Word layout: shaping, line breaking, tabs, lists, tables, pagination, headers/footers, hit testing"
+
+[lints]
+workspace = true
+
+[dependencies]
+lantern-word-geom = { workspace = true, features = ["image"] }
+lantern-word-doc = { workspace = true }
+lantern-word-fonts = { workspace = true }
+lantern-word-proof = { workspace = true }
+lantern-metafile = { workspace = true }
+kurbo = { workspace = true }
+unicode-bidi = { workspace = true }
+unicode-linebreak = { workspace = true }
+unicode-segmentation = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+image = { workspace = true }
+log = { workspace = true }
+
+[dev-dependencies]
+lantern-word-doc = { workspace = true, features = ["test-support"] }
+lantern-word-fonts = { workspace = true, features = ["test-support"] }
+
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
+# The browser clock (`SystemTime::now()`/`Instant::now()` panic on wasm32-unknown-unknown).
+js-sys = "0.3"

@@ -1,0 +1,31 @@
+# Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE.
+[package]
+name = "lantern-word-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Lantern Word command line: convert, inspect, render, run commands, MCP server"
+
+[[bin]]
+name = "lantern-word-cli"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+lantern-word-doc = { workspace = true }
+lantern-word-engine = { workspace = true }
+lantern-word-render = { workspace = true }
+lantern-word-mcp = { workspace = true }
+lantern-word-zotero = { workspace = true }
+lantern-word-validate = { workspace = true }
+serde_json = { workspace = true }
+sys-locale = "0.3"
+
+[dev-dependencies]
+lantern-word-fonts = { workspace = true }
+lantern-word-geom = { workspace = true, features = ["image"] }
+image = { workspace = true }
+lantern-zip = { workspace = true }

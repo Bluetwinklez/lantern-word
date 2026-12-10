@@ -1,0 +1,201 @@
+# Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE.
+[workspace]
+resolver = "3"
+members = ["crates/*", "apps/*", "xtask"]
+default-members = ["crates/*", "apps/lantern-word", "apps/lantern-word-cli", "xtask"]
+
+[workspace.metadata.cl]
+# Port build loop (lantern-ui-port-kit): every member but xtask, so the baseline covers the
+# non-UI crates whose framework dependencies the next pin moves too.
+selection = ["lantern-word", "lantern-word-ui-egui", "lantern-word-web", "lantern-word-cli", "lantern-word-control-key", "lantern-word-doc", "lantern-word-docbin", "lantern-word-docx", "lantern-word-engine", "lantern-word-fonts", "lantern-word-formats", "lantern-word-geom", "lantern-word-layout", "lantern-word-mcp", "lantern-word-pdf", "lantern-word-render", "lantern-word-zotero"]
+tracked = ["egui", "eframe", "lantern-word-ui-egui"]
+unset_env = ["CARGO_INCREMENTAL", "LANTERN_WORD_REQUIRE_WINRES", "LANTERN_FONTS_REQUIRED", "LANTERN_I18N_REQUIRED", "LANTERN_PROOF_EMBED"]
+run_slots = 3
+test_threads = 4
+
+[workspace.package]
+version = "0.21.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+rust-version = "1.95"
+repository = "https://github.com/Bluetwinklez/lantern-word"
+
+[workspace.dependencies]
+# internal
+lantern-word-geom = { path = "crates/geom" }
+lantern-word-doc = { path = "crates/doc" }
+lantern-word-fonts = { path = "crates/fonts" }
+lantern-word-layout = { path = "crates/layout" }
+lantern-word-docx = { path = "crates/docx" }
+lantern-word-docbin = { path = "crates/docbin" }
+lantern-word-formats = { path = "crates/formats" }
+lantern-word-render = { path = "crates/render" }
+lantern-word-pdf = { path = "crates/pdf" }
+# Proofing is lantern-libs' lantern-proof (it was crates/proof); its Language data is lantern-i18n's
+# language-data/, embedded from LANTERN_I18N_DIR (lantern-i18n.rev). The package keeps the
+# `lantern-word-proof` name here so `lantern_word_proof::` paths are unchanged.
+# lantern-proof is Bluetwinklez/lantern-libs main at 93dac78c. That tree has #590 (ca-ES-valencia
+# reads the ca-valencia pack), #589 (French elision suggestions first), #497 (flag-based
+# compounding), #496 (review follow-ups, en-AU) and the merged #482–#490/#495 stack; the font
+# store's `language-pack` kind is #486 (CP4.1).
+lantern-word-proof = { package = "lantern-proof", git = "https://github.com/Bluetwinklez/lantern-libs", rev = "e6b7e8875cc43c4def0014a641d212546af3823c", version = "=0.1.0" }
+lantern-font-store = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "e6b7e8875cc43c4def0014a641d212546af3823c", version = "=0.1.0" }
+lantern-font-catalog = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "e6b7e8875cc43c4def0014a641d212546af3823c", version = "=0.1.0" }
+lantern-ssip = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "e6b7e8875cc43c4def0014a641d212546af3823c", version = "=0.1.0" }
+lantern-word-engine = { path = "crates/engine" }
+lantern-word-mcp = { path = "crates/mcp" }
+lantern-word-zotero = { path = "crates/zotero" }
+lantern-word-control-key = { path = "crates/control-key" }
+lantern-word-ui-egui = { path = "crates/ui-egui" }
+lantern-word-validate = { path = "crates/validate" }
+lantern-codepage = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "e6b7e8875cc43c4def0014a641d212546af3823c", version = "=0.1.0" }
+lantern = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "e6b7e8875cc43c4def0014a641d212546af3823c", version = "=0.1.0", default-features = false }
+lantern-ui-test-kit = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "e6b7e8875cc43c4def0014a641d212546af3823c", version = "=0.1.0" }
+lantern-keymap = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "e6b7e8875cc43c4def0014a641d212546af3823c", version = "=0.1.0" }
+lantern-metafile = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "e6b7e8875cc43c4def0014a641d212546af3823c", version = "=0.1.0" }
+lantern-nightly = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "e6b7e8875cc43c4def0014a641d212546af3823c" }
+
+# foundation
+kurbo = { version = "0.13", features = ["serde"] }
+thiserror = "2"
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+quick-xml = "0.41"
+zip = { version = "3", default-features = false, features = ["deflate"] }
+log = "0.4"
+# All date/time conversion goes through chrono (no hand-rolled calendar code beyond the 400-year range extension; AGENTS.md).
+chrono = { version = "0.4.45", default-features = false, features = ["std"] }
+proptest = "1"
+rayon = "1"
+unicode-bidi = "0.3"
+unicode-segmentation = "1"
+unicode-linebreak = "0.1"
+unicode-script = "0.5"
+regex = { version = "1", default-features = false, features = ["std", "unicode", "perf"] }
+regex-automata = { version = "0.4", default-features = false, features = ["std", "syntax", "meta", "nfa-pikevm", "unicode"] }
+
+# text / rendering / formats
+skrifa = "0.47"
+harfrust = "0.15"
+# WOFF / WOFF2 web fonts added by the user (#582): pure Rust (MIT); its brotli and zlib decoders
+# (brotli-decompressor, flate2) are already in the tree.
+wuff = "0.2.9"
+# WOFF2's brotli stream, decoded ahead of wuff so its glyph point counts are checked first (#3703).
+# The same crate and version wuff already decodes it with (no new code in the build): pure Rust,
+# `forbid(unsafe_code)` in its default build, no_std-capable (builds for wasm), BSD-3-Clause/MIT.
+brotli-decompressor = "5"
+vello_cpu = "0.2"
+image = { version = "0.25", default-features = false }
+lantern-image-codecs = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "e6b7e8875cc43c4def0014a641d212546af3823c", version = "=0.1.0" }
+lantern-tiff = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "e6b7e8875cc43c4def0014a641d212546af3823c", version = "=0.1.0" }
+lantern-pdfkit = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "e6b7e8875cc43c4def0014a641d212546af3823c", version = "=0.1.0", default-features = false, features = ["write"] }
+
+lantern-wordmodel = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "e6b7e8875cc43c4def0014a641d212546af3823c", version = "=0.1.0" }
+lantern-docx = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "e6b7e8875cc43c4def0014a641d212546af3823c", version = "=0.1.0" }
+lantern-mcp-server = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "e6b7e8875cc43c4def0014a641d212546af3823c", version = "=0.1.0" }
+lantern-rtf = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "e6b7e8875cc43c4def0014a641d212546af3823c", version = "=0.1.0", features = ["doc"] }
+lantern-doc-binary = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "e6b7e8875cc43c4def0014a641d212546af3823c", version = "=0.1.0" }
+lantern-flow = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "e6b7e8875cc43c4def0014a641d212546af3823c", version = "=0.1.0" }
+lantern-odf = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "e6b7e8875cc43c4def0014a641d212546af3823c", version = "=0.1.0", features = ["text"] }
+lantern-markdown = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "e6b7e8875cc43c4def0014a641d212546af3823c", version = "=0.1.0" }
+lantern-html = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "e6b7e8875cc43c4def0014a641d212546af3823c", version = "=0.1.0", features = ["flow"] }
+lantern-latex = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "e6b7e8875cc43c4def0014a641d212546af3823c", version = "=0.1.0" }
+lantern-math = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "e6b7e8875cc43c4def0014a641d212546af3823c", version = "=0.1.0" }
+lantern-mime = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "e6b7e8875cc43c4def0014a641d212546af3823c", version = "=0.1.0", features = ["detect"] }
+lantern-sheet = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "e6b7e8875cc43c4def0014a641d212546af3823c", version = "=0.1.0" }
+lantern-ods = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "e6b7e8875cc43c4def0014a641d212546af3823c", version = "=0.1.0" }
+lantern-xls = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "e6b7e8875cc43c4def0014a641d212546af3823c", version = "=0.1.0" }
+lantern-xlsx = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "e6b7e8875cc43c4def0014a641d212546af3823c", version = "=0.1.0" }
+lantern-xml = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "e6b7e8875cc43c4def0014a641d212546af3823c", version = "=0.1.0" }
+lantern-zip = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "e6b7e8875cc43c4def0014a641d212546af3823c", version = "=0.1.0" }
+# zlib streams (compressed metafile pictures in `.doc` drawings); already in the lock as a dependency of other crates.
+miniz_oxide = "0.9"
+cfb = "0.15"
+# Legacy text encodings (GBK/GB18030, Big5, Shift_JIS, EUC-KR, single-byte code pages) for plain
+# text and CSV recipient lists (#778): encoding_rs ((Apache-2.0 OR MIT) AND BSD-3-Clause), pure
+# Rust (Firefox's). Detection is lantern-mime's `detect` feature.
+encoding_rs = "0.8"
+# chardetng (Apache-2.0 OR MIT): only the formats test oracle for the old detector uses it directly.
+chardetng = "1"
+# Password-protected (agile-encrypted) Word documents: pure-Rust RustCrypto primitives.
+aes = "0.9"
+sha1 = "0.11"
+sha2 = "0.11"
+hmac = "0.13"
+base64 = "0.23"
+getrandom = "0.3"
+zeroize = "1"
+# Unix open flags (O_NONBLOCK for the engine's checked file reads, #3666); already in the lock as a
+# dependency of other crates.
+libc = "0.2"
+
+# time
+
+# ui
+egui = "0.37"
+egui_extras = { version = "0.37", default-features = false }
+eframe = { version = "0.37", default-features = false }
+egui_kittest = "0.37"
+# A monotonic clock that works on native and in the browser (`performance.now()`).
+web-time = "1.1"
+rfd = "0.17"
+arboard = { version = "3.7", default-features = false, features = ["wayland-data-control"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+# cargo llvm-cov sets `--cfg coverage`; timing tests skip themselves under its instrumentation.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(coverage)"] }
+
+[workspace.lints.clippy]
+cognitive_complexity = "deny"
+wildcard_imports = "deny"
+dbg_macro = "warn"
+todo = "warn"
+too_many_arguments = "deny"
+type_complexity = "allow"
+
+# Line tables keep file and line in panics and backtraces; full debug info
+# for every test binary and dependency would multiply the target dir size.
+# The test profile inherits both settings.
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
+
+[profile.dev]
+opt-level = 1
+debug = "line-tables-only"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 16
+debug = 0
+
+# Required by lantern-pdfkit: the backend rejects writers that failed during unwinding.
+# The framework's patches, which Cargo does not carry over to dependents: its vendored crates from lantern-libs,
+# and the egui and winit forks it builds with.
+[patch.crates-io]
+krilla = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "e6b7e8875cc43c4def0014a641d212546af3823c" }
+hayro = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "e6b7e8875cc43c4def0014a641d212546af3823c" }
+hayro-interpret = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "e6b7e8875cc43c4def0014a641d212546af3823c" }
+hayro-syntax = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "e6b7e8875cc43c4def0014a641d212546af3823c" }
+hayro-jbig2 = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "e6b7e8875cc43c4def0014a641d212546af3823c" }
+hayro-cmap = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "e6b7e8875cc43c4def0014a641d212546af3823c" }
+hayro-postscript = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "e6b7e8875cc43c4def0014a641d212546af3823c" }
+linesweeper = { git = "https://github.com/Bluetwinklez/lantern-libs", rev = "e6b7e8875cc43c4def0014a641d212546af3823c" }
+ecolor = { git = "https://github.com/Bluetwinklez/lantern-egui.git", rev = "2da7669a890e05cd2e8d080c9bd988605d77bbe5" }
+emath = { git = "https://github.com/Bluetwinklez/lantern-egui.git", rev = "2da7669a890e05cd2e8d080c9bd988605d77bbe5" }
+epaint = { git = "https://github.com/Bluetwinklez/lantern-egui.git", rev = "2da7669a890e05cd2e8d080c9bd988605d77bbe5" }
+epaint_default_fonts = { git = "https://github.com/Bluetwinklez/lantern-egui.git", rev = "2da7669a890e05cd2e8d080c9bd988605d77bbe5" }
+egui = { git = "https://github.com/Bluetwinklez/lantern-egui.git", rev = "2da7669a890e05cd2e8d080c9bd988605d77bbe5" }
+egui-winit = { git = "https://github.com/Bluetwinklez/lantern-egui.git", rev = "2da7669a890e05cd2e8d080c9bd988605d77bbe5" }
+egui-wgpu = { git = "https://github.com/Bluetwinklez/lantern-egui.git", rev = "2da7669a890e05cd2e8d080c9bd988605d77bbe5" }
+egui_glow = { git = "https://github.com/Bluetwinklez/lantern-egui.git", rev = "2da7669a890e05cd2e8d080c9bd988605d77bbe5" }
+egui_extras = { git = "https://github.com/Bluetwinklez/lantern-egui.git", rev = "2da7669a890e05cd2e8d080c9bd988605d77bbe5" }
+egui_kittest = { git = "https://github.com/Bluetwinklez/lantern-egui.git", rev = "2da7669a890e05cd2e8d080c9bd988605d77bbe5" }
+egui_system_font_provider = { git = "https://github.com/Bluetwinklez/lantern-egui.git", rev = "2da7669a890e05cd2e8d080c9bd988605d77bbe5" }
+eframe = { git = "https://github.com/Bluetwinklez/lantern-egui.git", rev = "2da7669a890e05cd2e8d080c9bd988605d77bbe5" }
+egui_demo_lib = { git = "https://github.com/Bluetwinklez/lantern-egui.git", rev = "2da7669a890e05cd2e8d080c9bd988605d77bbe5" }
+egui_inspection = { git = "https://github.com/Bluetwinklez/lantern-egui.git", rev = "2da7669a890e05cd2e8d080c9bd988605d77bbe5" }
+winit = { git = "https://github.com/Bluetwinklez/lantern-winit.git", rev = "7196c26169aa31f0a7d94883e6c15570d87c7a1b" }
+

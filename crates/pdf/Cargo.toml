@@ -1,0 +1,32 @@
+# Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE.
+[package]
+name = "lantern-word-pdf"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Lantern Word PDF export (lantern-pdfkit / Krilla): embedded font subsets with selectable text, links, outline, tagging"
+
+[lints]
+workspace = true
+
+[dependencies]
+lantern-word-doc = { workspace = true }
+lantern-word-geom = { workspace = true, features = ["image"] }
+lantern-word-fonts = { workspace = true }
+lantern-word-layout = { workspace = true }
+lantern-metafile = { workspace = true }
+lantern-pdfkit = { workspace = true }
+kurbo = { workspace = true }
+image = { workspace = true }
+thiserror = { workspace = true }
+log = { workspace = true }
+chrono = { workspace = true }
+
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
+# The browser clock (`SystemTime::now()` panics on wasm32-unknown-unknown).
+js-sys = "0.3"
+
+[dev-dependencies]
+hayro-syntax = "0.7.2"
+hayro-interpret = { version = "0.7.0", default-features = false, features = ["embed-fonts"] }
+hayro-cmap = "0.1"

@@ -1,0 +1,26 @@
+# Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE.
+[package]
+name = "lantern-word-validate"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Structural integrity validation for Lantern Word OOXML (.docx) packages"
+
+[lints]
+workspace = true
+
+[dependencies]
+zip = { workspace = true }
+quick-xml = { workspace = true }
+serde = { workspace = true }
+lantern-image-codecs = { workspace = true }
+lantern-tiff = { workspace = true }
+lantern-xml = { workspace = true }
+png = "0.18"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+rayon = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+zip = { workspace = true }

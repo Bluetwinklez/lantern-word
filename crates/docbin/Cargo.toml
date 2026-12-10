@@ -1,0 +1,21 @@
+# Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE.
+[package]
+name = "lantern-word-docbin"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Lantern Word reader for the Word 97-2003 binary file format (.doc, [MS-DOC])"
+
+[lints]
+workspace = true
+
+[dependencies]
+lantern-doc-binary = { workspace = true }
+lantern-wordmodel = { workspace = true }
+lantern-word-doc = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+lantern-word-doc = { workspace = true, features = ["test-support"] }
+cfb = { workspace = true }

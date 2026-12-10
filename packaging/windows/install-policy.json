@@ -1,0 +1,291 @@
+{
+  "id": "lantern-word",
+  "name": "Lantern Word",
+  "upgradeCode": "6D48BB10-9071-5F67-9C7C-9DC51E3CF754",
+  "sources": [
+    "lantern-word.wxs"
+  ],
+  "icon": "assets/app-icon/lantern-word.ico",
+  "localization": [],
+  "extensions": [
+    "UI",
+    "Util"
+  ],
+  "payloads": [
+    "lantern-word-cli.exe",
+    "lantern-word.exe"
+  ],
+  "registry": [
+    [
+      "-1",
+      "Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\lantern-word.exe",
+      "",
+      "[#LanternWordExe]"
+    ],
+    [
+      "-1",
+      "Software\\RegisteredApplications",
+      "Lantern Word",
+      "Software\\Lantern Word\\Capabilities"
+    ],
+    [
+      "-1",
+      "Software\\Lantern Word\\Capabilities",
+      "ApplicationName",
+      "Lantern Word"
+    ],
+    [
+      "-1",
+      "Software\\Lantern Word\\Capabilities",
+      "ApplicationDescription",
+      "Write and design documents; open and save Word files."
+    ],
+    [
+      "-1",
+      "Software\\Lantern Word\\Capabilities",
+      "ApplicationIcon",
+      "\"[#LanternWordExe]\",0"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\Applications\\lantern-word.exe",
+      "FriendlyAppName",
+      "Lantern Word"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\Applications\\lantern-word.exe\\shell\\open\\command",
+      "",
+      "\"[#LanternWordExe]\" \"%1\""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\LanternWord.Document\\shell\\open\\command",
+      "",
+      "\"[#LanternWordExe]\" \"%1\""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\.docx\\OpenWithProgids",
+      "LanternWord.Document",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\Applications\\lantern-word.exe\\SupportedTypes",
+      ".docx",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Lantern Word\\Capabilities\\FileAssociations",
+      ".docx",
+      "LanternWord.Document"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\LanternWord.DocumentMacroEnabled\\shell\\open\\command",
+      "",
+      "\"[#LanternWordExe]\" \"%1\""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\.docm\\OpenWithProgids",
+      "LanternWord.DocumentMacroEnabled",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\Applications\\lantern-word.exe\\SupportedTypes",
+      ".docm",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Lantern Word\\Capabilities\\FileAssociations",
+      ".docm",
+      "LanternWord.DocumentMacroEnabled"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\LanternWord.Template\\shell\\open\\command",
+      "",
+      "\"[#LanternWordExe]\" \"%1\""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\.dotx\\OpenWithProgids",
+      "LanternWord.Template",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\Applications\\lantern-word.exe\\SupportedTypes",
+      ".dotx",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Lantern Word\\Capabilities\\FileAssociations",
+      ".dotx",
+      "LanternWord.Template"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\LanternWord.TemplateMacroEnabled\\shell\\open\\command",
+      "",
+      "\"[#LanternWordExe]\" \"%1\""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\.dotm\\OpenWithProgids",
+      "LanternWord.TemplateMacroEnabled",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\Applications\\lantern-word.exe\\SupportedTypes",
+      ".dotm",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Lantern Word\\Capabilities\\FileAssociations",
+      ".dotm",
+      "LanternWord.TemplateMacroEnabled"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\LanternWord.LegacyDocument\\shell\\open\\command",
+      "",
+      "\"[#LanternWordExe]\" \"%1\""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\.doc\\OpenWithProgids",
+      "LanternWord.LegacyDocument",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\Applications\\lantern-word.exe\\SupportedTypes",
+      ".doc",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Lantern Word\\Capabilities\\FileAssociations",
+      ".doc",
+      "LanternWord.LegacyDocument"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\LanternWord.LegacyTemplate\\shell\\open\\command",
+      "",
+      "\"[#LanternWordExe]\" \"%1\""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\.dot\\OpenWithProgids",
+      "LanternWord.LegacyTemplate",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\Applications\\lantern-word.exe\\SupportedTypes",
+      ".dot",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Lantern Word\\Capabilities\\FileAssociations",
+      ".dot",
+      "LanternWord.LegacyTemplate"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\LanternWord.RichText\\shell\\open\\command",
+      "",
+      "\"[#LanternWordExe]\" \"%1\""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\.rtf\\OpenWithProgids",
+      "LanternWord.RichText",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\Applications\\lantern-word.exe\\SupportedTypes",
+      ".rtf",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Lantern Word\\Capabilities\\FileAssociations",
+      ".rtf",
+      "LanternWord.RichText"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\LanternWord.OpenDocumentText\\shell\\open\\command",
+      "",
+      "\"[#LanternWordExe]\" \"%1\""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\.odt\\OpenWithProgids",
+      "LanternWord.OpenDocumentText",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\Applications\\lantern-word.exe\\SupportedTypes",
+      ".odt",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Lantern Word\\Capabilities\\FileAssociations",
+      ".odt",
+      "LanternWord.OpenDocumentText"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\LanternWord.Markdown\\shell\\open\\command",
+      "",
+      "\"[#LanternWordExe]\" \"%1\""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\.md\\OpenWithProgids",
+      "LanternWord.Markdown",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\Applications\\lantern-word.exe\\SupportedTypes",
+      ".md",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\LanternWord.PlainText\\shell\\open\\command",
+      "",
+      "\"[#LanternWordExe]\" \"%1\""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\.txt\\OpenWithProgids",
+      "LanternWord.PlainText",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\Applications\\lantern-word.exe\\SupportedTypes",
+      ".txt",
+      ""
+    ]
+  ],
+  "mode": "dualScope"
+}

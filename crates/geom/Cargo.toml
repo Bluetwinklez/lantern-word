@@ -1,0 +1,20 @@
+# Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE.
+[package]
+name = "lantern-word-geom"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Lantern Word geometry and units: points, twips, EMU, inches, centimetres; rectangles; measurement parsing"
+
+[lints]
+workspace = true
+
+[features]
+# Picture decoding within a memory budget (`picture`), for the crates that decode pictures.
+image = ["dep:image", "dep:lantern-image-codecs", "dep:lantern-tiff"]
+
+[dependencies]
+lantern-image-codecs = { workspace = true, optional = true }
+lantern-tiff = { workspace = true, optional = true }
+image = { workspace = true, optional = true }
+serde = { workspace = true }

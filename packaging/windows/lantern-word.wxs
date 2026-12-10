@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <?ifndef HasLanternFontLicences ?>
+  <?define HasLanternFontLicences=0 ?>
+  <?endif?>
+  <Package Name="Lantern Word" Manufacturer="Bluetwinklez" Version="$(var.Version)" UpgradeCode="6D48BB10-9071-5F67-9C7C-9DC51E3CF754" Scope="perUserOrMachine" Compressed="yes" Language="1033">
+    <SummaryInformation Description="Lantern Word word processor" Manufacturer="Bluetwinklez" />
+    <?include $(sys.SOURCEFILEDIR)install-policy.wxi?>
+    <!-- Same-version upgrades let successive pre-releases of one X.Y.Z replace each other
+         (MSI versions are numeric, so 1.2.3-rc.1 and 1.2.3-rc.2 are both 1.2.3). -->
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of Lantern Word is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="LanternWordIcon.ico" SourceFile="$(var.IconPath)" />
+    <Property Id="ARPPRODUCTICON" Value="LanternWordIcon.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/Bluetwinklez/lantern-word" />
+    <Property Id="ARPURLUPDATEINFO" Value="https://github.com/Bluetwinklez/lantern-word" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/Bluetwinklez/lantern-word/issues" />
+
+    <!-- Installer UI (#198): WixUI_Minimal is welcome + license, progress, then a finish page so
+         people can see the install worked. Its dialogs and bitmaps are WiX's own
+         (WixToolset.UI.wixext); package.ps1 builds the license RTF from LICENSE-MIT and
+         LICENSE-APACHE. The finish page offers to launch Lantern Word (ticked by default) through
+         WixShellExec (WixToolset.Util.wixext); silent installs (/qn) never show it. -->
+    <WixVariable Id="WixUILicenseRtf" Value="$(var.LicenseRtf)" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Launch Lantern Word" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+    <Property Id="WixShellExecTarget" Value="[#LanternWordExe]" />
+    <CustomAction Id="LaunchLanternWord" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixShellExec" Impersonate="yes" Return="ignore" />
+    <UI>
+      <ui:WixUI Id="WixUI_Minimal" />
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchLanternWord" Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed" />
+    </UI>
+
+    <StandardDirectory Id="ProgramFiles6432Folder">
+      <Directory Id="LanternSuiteFolder" Name="Lantern">
+        <Directory Id="INSTALLFOLDER" Name="Lantern Word" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+
+    <Feature Id="Main" Title="Lantern Word" Level="1">
+      <ComponentGroupRef Id="AppNotices" />
+      <?if $(var.HasLanternFontLicences) = 1 ?>
+      <ComponentGroupRef Id="LanternFontLicences" />
+      <?endif?>
+      <ComponentGroupRef Id="LanternWordFiles" />
+    </Feature>
+  </Package>
+
+  <Fragment>
+    <ComponentGroup Id="AppNotices" Directory="INSTALLFOLDER">
+      <Files Include="$(var.AppNoticesDir)\**" />
+    </ComponentGroup>
+    <?if $(var.HasLanternFontLicences) = 1 ?>
+    <ComponentGroup Id="LanternFontLicences" Directory="INSTALLFOLDER">
+      <Files Include="$(var.DocsDir)\**" />
+    </ComponentGroup>
+    <?endif?>
+    <ComponentGroup Id="LanternWordFiles" Directory="INSTALLFOLDER">
+      <Component Id="LanternWordApp" Guid="E387C19C-FC12-51F3-9B16-10AAC25DBE6F">
+        <File Id="LanternWordExe" Source="$(var.BinDir)\lantern-word.exe" KeyPath="yes">
+          <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="Lantern Word" Description="Lantern Word word processor" WorkingDirectory="INSTALLFOLDER" Advertise="yes" Icon="LanternWordIcon.ico" IconIndex="0" />
+        </File>
+
+        <RegistryValue Root="HKMU" Key="Software\Microsoft\Windows\CurrentVersion\App Paths\lantern-word.exe" Value="[#LanternWordExe]" Type="string" />
+      <RegistryValue Root="HKMU" Key="Software\Lantern Word" Name="InstallDir" Value="[INSTALLFOLDER]" Type="string" />
+      </Component>
+
+      <!-- File associations (#295). Each document type gets a Lantern Word ProgId (name, icon, open
+           command) and is listed under the extension's OpenWithProgids, so Lantern Word shows in
+           Explorer's "Open with". The Word, RTF and ODT types are also Lantern Word's Capabilities
+           (RegisteredApplications), so it appears in Settings › Default apps, where the user
+           makes it the default (File › Options › General opens that page). Nothing here sets an
+           extension's default: the installer never takes over .docx from another app. Markdown and
+           plain text are only "Open with" candidates. Removed again on uninstall. -->
+      <Component Id="LanternWordFileTypes" Guid="256DA2F5-3EE1-5054-BDD7-0FC6FC5B6AED">
+        <RegistryValue Root="HKMU" Key="Software\RegisteredApplications" Name="Lantern Word" Value="Software\Lantern Word\Capabilities" Type="string" KeyPath="yes" />
+        <RegistryValue Root="HKMU" Key="Software\Lantern Word\Capabilities" Name="ApplicationName" Value="Lantern Word" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Lantern Word\Capabilities" Name="ApplicationDescription" Value="Write and design documents; open and save Word files." Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Lantern Word\Capabilities" Name="ApplicationIcon" Value="&quot;[#LanternWordExe]&quot;,0" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\lantern-word.exe" Name="FriendlyAppName" Value="Lantern Word" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\lantern-word.exe\shell\open\command" Value="&quot;[#LanternWordExe]&quot; &quot;%1&quot;" Type="string" />
+
+        <ProgId Id="LanternWord.Document" Description="Word Document" Icon="LanternWordExe" IconIndex="0" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\LanternWord.Document\shell\open\command" Value="&quot;[#LanternWordExe]&quot; &quot;%1&quot;" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\.docx\OpenWithProgids" Name="LanternWord.Document" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\lantern-word.exe\SupportedTypes" Name=".docx" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Lantern Word\Capabilities\FileAssociations" Name=".docx" Value="LanternWord.Document" Type="string" />
+
+        <ProgId Id="LanternWord.DocumentMacroEnabled" Description="Word Macro-Enabled Document" Icon="LanternWordExe" IconIndex="0" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\LanternWord.DocumentMacroEnabled\shell\open\command" Value="&quot;[#LanternWordExe]&quot; &quot;%1&quot;" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\.docm\OpenWithProgids" Name="LanternWord.DocumentMacroEnabled" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\lantern-word.exe\SupportedTypes" Name=".docm" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Lantern Word\Capabilities\FileAssociations" Name=".docm" Value="LanternWord.DocumentMacroEnabled" Type="string" />
+
+        <ProgId Id="LanternWord.Template" Description="Word Template" Icon="LanternWordExe" IconIndex="0" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\LanternWord.Template\shell\open\command" Value="&quot;[#LanternWordExe]&quot; &quot;%1&quot;" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\.dotx\OpenWithProgids" Name="LanternWord.Template" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\lantern-word.exe\SupportedTypes" Name=".dotx" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Lantern Word\Capabilities\FileAssociations" Name=".dotx" Value="LanternWord.Template" Type="string" />
+
+        <ProgId Id="LanternWord.TemplateMacroEnabled" Description="Word Macro-Enabled Template" Icon="LanternWordExe" IconIndex="0" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\LanternWord.TemplateMacroEnabled\shell\open\command" Value="&quot;[#LanternWordExe]&quot; &quot;%1&quot;" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\.dotm\OpenWithProgids" Name="LanternWord.TemplateMacroEnabled" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\lantern-word.exe\SupportedTypes" Name=".dotm" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Lantern Word\Capabilities\FileAssociations" Name=".dotm" Value="LanternWord.TemplateMacroEnabled" Type="string" />
+
+        <ProgId Id="LanternWord.LegacyDocument" Description="Legacy Word Document" Icon="LanternWordExe" IconIndex="0" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\LanternWord.LegacyDocument\shell\open\command" Value="&quot;[#LanternWordExe]&quot; &quot;%1&quot;" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\.doc\OpenWithProgids" Name="LanternWord.LegacyDocument" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\lantern-word.exe\SupportedTypes" Name=".doc" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Lantern Word\Capabilities\FileAssociations" Name=".doc" Value="LanternWord.LegacyDocument" Type="string" />
+
+        <ProgId Id="LanternWord.LegacyTemplate" Description="Legacy Word Template" Icon="LanternWordExe" IconIndex="0" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\LanternWord.LegacyTemplate\shell\open\command" Value="&quot;[#LanternWordExe]&quot; &quot;%1&quot;" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\.dot\OpenWithProgids" Name="LanternWord.LegacyTemplate" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\lantern-word.exe\SupportedTypes" Name=".dot" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Lantern Word\Capabilities\FileAssociations" Name=".dot" Value="LanternWord.LegacyTemplate" Type="string" />
+
+        <ProgId Id="LanternWord.RichText" Description="Rich Text Document" Icon="LanternWordExe" IconIndex="0" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\LanternWord.RichText\shell\open\command" Value="&quot;[#LanternWordExe]&quot; &quot;%1&quot;" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\.rtf\OpenWithProgids" Name="LanternWord.RichText" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\lantern-word.exe\SupportedTypes" Name=".rtf" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Lantern Word\Capabilities\FileAssociations" Name=".rtf" Value="LanternWord.RichText" Type="string" />
+
+        <ProgId Id="LanternWord.OpenDocumentText" Description="OpenDocument Text" Icon="LanternWordExe" IconIndex="0" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\LanternWord.OpenDocumentText\shell\open\command" Value="&quot;[#LanternWordExe]&quot; &quot;%1&quot;" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\.odt\OpenWithProgids" Name="LanternWord.OpenDocumentText" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\lantern-word.exe\SupportedTypes" Name=".odt" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Lantern Word\Capabilities\FileAssociations" Name=".odt" Value="LanternWord.OpenDocumentText" Type="string" />
+
+        <ProgId Id="LanternWord.Markdown" Description="Markdown Document" Icon="LanternWordExe" IconIndex="0" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\LanternWord.Markdown\shell\open\command" Value="&quot;[#LanternWordExe]&quot; &quot;%1&quot;" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\.md\OpenWithProgids" Name="LanternWord.Markdown" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\lantern-word.exe\SupportedTypes" Name=".md" Value="" Type="string" />
+
+        <ProgId Id="LanternWord.PlainText" Description="Text Document" Icon="LanternWordExe" IconIndex="0" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\LanternWord.PlainText\shell\open\command" Value="&quot;[#LanternWordExe]&quot; &quot;%1&quot;" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\.txt\OpenWithProgids" Name="LanternWord.PlainText" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\lantern-word.exe\SupportedTypes" Name=".txt" Value="" Type="string" />
+      </Component>
+
+      <Component Id="LanternWordCli">
+        <File Id="LanternWordCliExe" Source="$(var.BinDir)\lantern-word-cli.exe" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+</Wix>

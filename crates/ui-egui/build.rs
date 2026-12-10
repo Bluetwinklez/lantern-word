@@ -1,0 +1,210 @@
+// Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE.
+//! Bake the contributor credits into the binary as static Rust tables, and embed the lantern-i18n interface
+//! catalogs. Nothing is read at run time.
+//!
+//! - contributors/contributors.json: commit stats per GitHub username, with a mark for whose people.toml
+//!   entry is verified.
+//! - contributors/people.toml: the names people chose for themselves. A name is used only when the
+//!   JSON says the entry was verified (`people_entry`).
+//!
+//! A missing or malformed file gives empty tables (or no names) and a warning.
+//!
+//! - `LANTERN_I18N_DIR`, a lantern-i18n checkout (Bluetwinklez/lantern-i18n, at the SHA in
+//!   `lantern-i18n.rev`): `lantern_i18n.rs` holds `LANTERN_I18N`, one (locale, shared catalog, Lantern Word
+//!   catalog) entry per locale that has a `lantern-word.tsv`. Unset, or not a checkout (a warning),
+//!   it is empty and the interface is English only; with `LANTERN_I18N_REQUIRED=1` (releases) that
+//!   is an error instead. Recipe: lantern-i18n's `docs/integration.md`.
+
+use std::fmt::Write as _;
+
+use serde_json::Value;
+
+fn main() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../contributors");
+    let json = read(&dir.join("contributors.json"), "the About window shows no contributors", |t| {
+        serde_json::from_str::<Value>(t).map_err(|e| e.to_string())
+    })
+    .unwrap_or(Value::Null);
+    let people = read(&dir.join("people.toml"), "contributors are shown by username only", |t| t.parse::<toml::Table>().map_err(|e| e.to_string()))
+        .unwrap_or_default();
+    let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap_or_default()).join("credits.rs");
+    if let Err(e) = std::fs::write(&out, generate(&json, &people)) {
+        println!("cargo::warning=writing {}: {e}", out.display());
+    }
+    let (table, catalogs) = lantern_i18n();
+    let out = out.with_file_name("lantern_i18n.rs");
+    if let Err(e) = std::fs::write(&out, table) {
+        println!("cargo::error=writing {}: {e}", out.display());
+    }
+    embed_fonts(catalogs);
+}
+
+/// Write `lantern_fonts.rs`: the lantern-fonts faces (from `LANTERN_FONTS_DIR`) with the CJK interface faces
+/// cut to the characters of the embedded catalogs. A web build has a size budget, so it embeds only
+/// the Japanese interface face.
+fn embed_fonts(catalogs: Vec<std::path::PathBuf>) {
+    println!("cargo::rerun-if-changed=build.rs");
+    let wasm = lantern_fonts_build::target_is_wasm();
+    // The web build embeds only the cut Japanese interface face, which needs a lantern-fonts checkout whose
+    // manifest marks interface faces (`role` `ui`); with an older one it embeds none and falls back to the
+    // Latin faces, so `LANTERN_FONTS_REQUIRED` binds the native build only.
+    let embed = lantern_fonts_build::Embed::new().subset_to(catalogs).filter(move |face| !wasm || face.has_script("Jpan"));
+    let embed = if wasm { embed.required(false) } else { embed };
+    let embedded = embed.write("lantern_fonts.rs");
+    if let Err(e) = embedded {
+        println!("cargo::error={e}");
+    }
+}
+
+/// The catalog this app reads in each locale: `locales/<locale>/lantern-word.tsv`.
+const APP_CATALOG: &str = "lantern-word.tsv";
+
+/// `LANTERN_I18N` from `LANTERN_I18N_DIR`: the `Embedded` list the lantern-i18n crate reads, and the
+/// catalog files it names (`lantern-word.tsv` and `common.tsv`).
+fn lantern_i18n() -> (String, Vec<std::path::PathBuf>) {
+    println!("cargo::rerun-if-env-changed=LANTERN_I18N_DIR");
+    println!("cargo::rerun-if-env-changed=LANTERN_I18N_REQUIRED");
+    let required = std::env::var("LANTERN_I18N_REQUIRED").is_ok_and(|v| v.trim() == "1");
+    let entries = match std::env::var_os("LANTERN_I18N_DIR").filter(|d| !d.is_empty()) {
+        // Not canonicalized: on Windows that gives `\\?\C:\…`, which `include_str!` can't read.
+        Some(dir) => match locales(&std::path::PathBuf::from(dir).join("locales")) {
+            Ok(entries) => entries,
+            Err(e) => {
+                let level = if required { "error" } else { "warning" };
+                println!("cargo::{level}=LANTERN_I18N_DIR: {e}; the interface is English only");
+                Vec::new()
+            }
+        },
+        None => {
+            if required {
+                println!("cargo::error=LANTERN_I18N_REQUIRED=1 but LANTERN_I18N_DIR is unset: a release must embed the translations");
+            }
+            Vec::new()
+        }
+    };
+    let mut o = String::from("/// (locale, shared catalog, Lantern Word's catalog), one entry per locale; `\"\"` for a missing file.\n");
+    o.push_str("pub static LANTERN_I18N: &lantern::i18n::Embedded = &[\n");
+    let mut catalogs = Vec::new();
+    for (code, shared, app) in entries {
+        catalogs.extend(shared.iter().cloned());
+        catalogs.push(app.clone());
+        // `{:?}` escapes the path (Windows backslashes) as a Rust string literal.
+        let shared = shared.map_or_else(|| "\"\"".to_string(), |p| format!("include_str!({p:?})"));
+        let _ = writeln!(o, "    ({code:?}, {shared}, include_str!({app:?})),");
+    }
+    o.push_str("];\n");
+    (o, catalogs)
+}
+
+/// A locale's code, its `common.tsv` if any, and its app catalog.
+type Locale = (String, Option<std::path::PathBuf>, std::path::PathBuf);
+
+/// Every locale under `dir` with this app's catalog, by code: (code, its `common.tsv` if any, its
+/// app catalog). An error when `dir` isn't a lantern-i18n `locales/` directory.
+fn locales(dir: &std::path::Path) -> Result<Vec<Locale>, String> {
+    // Build scripts run in the crate's directory and `include_str!` resolves against `OUT_DIR`, so
+    // a relative path would mean two different places.
+    if !dir.is_absolute() {
+        return Err(format!("{} is not an absolute path", dir.display()));
+    }
+    let list = std::fs::read_dir(dir).map_err(|e| format!("{} is not a lantern-i18n checkout ({e})", dir.display()))?;
+    println!("cargo::rerun-if-changed={}", dir.display());
+    let mut out = Vec::new();
+    for entry in list.flatten() {
+        let path = entry.path();
+        let Some(code) = path.file_name().and_then(std::ffi::OsStr::to_str).map(str::to_string) else { continue };
+        let app = path.join(APP_CATALOG);
+        if !app.is_file() {
+            continue;
+        }
+        println!("cargo::rerun-if-changed={}", app.display());
+        let shared = Some(path.join("common.tsv")).filter(|p| p.is_file());
+        if let Some(p) = &shared {
+            println!("cargo::rerun-if-changed={}", p.display());
+        }
+        out.push((code, shared, app));
+    }
+    if out.is_empty() {
+        return Err(format!("{} has no locale with a {APP_CATALOG}", dir.display()));
+    }
+    out.sort();
+    Ok(out)
+}
+
+fn read<T>(path: &std::path::Path, fallback: &str, parse: impl Fn(&str) -> Result<T, String>) -> Option<T> {
+    println!("cargo::rerun-if-changed={}", path.display());
+    let r = std::fs::read_to_string(path).map_err(|e| e.to_string()).and_then(|t| parse(&t));
+    if let Err(e) = &r {
+        println!("cargo::warning={}: {e}; {fallback}", path.display());
+    }
+    r.ok()
+}
+
+/// A non-empty string field of someone's people.toml entry, as a Rust `Option<&str>` literal.
+fn name(v: Option<&str>) -> String {
+    match v.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(x) => format!("Some({x:?})"),
+        None => "None".into(),
+    }
+}
+
+fn s(v: &Value, k: &str) -> String {
+    format!("{:?}", v.get(k).and_then(Value::as_str).unwrap_or(""))
+}
+
+fn n(v: &Value, k: &str) -> u64 {
+    v.get(k).and_then(Value::as_u64).unwrap_or(0)
+}
+
+fn rows(json: &Value, k: &str) -> Vec<Value> {
+    json.get(k).and_then(Value::as_array).cloned().unwrap_or_default()
+}
+
+fn generate(json: &Value, people: &toml::Table) -> String {
+    let mut o = String::new();
+    let _ = writeln!(o, "pub static TOTAL_COMMITS: u64 = {};", n(json, "commits"));
+    let _ = writeln!(o, "pub static CONTRIBUTORS: &[Contributor] = &[");
+    for c in rows(json, "contributors") {
+        let login = c.get("login").and_then(Value::as_str).unwrap_or("");
+        if login.is_empty() {
+            continue;
+        }
+        // Names only from a verified, self-chosen people.toml entry.
+        let entry = people.get("people").and_then(|p| p.get(login)).filter(|_| c.get("people_entry").and_then(Value::as_bool) == Some(true));
+        let field = |k: &str| entry.and_then(|e| e.get(k)).and_then(toml::Value::as_str);
+        let synced = entry.and_then(|e| e.get("sync_github_name")).and_then(toml::Value::as_bool) == Some(true);
+        let display = field("display_name")
+            .filter(|s| !s.trim().is_empty())
+            .or_else(|| if synced { c.get("github_name").and_then(Value::as_str) } else { None });
+        let _ = writeln!(
+            o,
+            "    Contributor {{ login: {login:?}, display_name: {}, real_name: {}, prs: {}, commits: {}, lines_added: {}, lines_deleted: {}, binary_added: {}, binary_deleted: {}, first_commit: {}, last_commit: {} }},",
+            name(display),
+            name(field("real_name")),
+            n(&c, "prs"),
+            n(&c, "commits"),
+            n(&c, "lines_added"),
+            n(&c, "lines_deleted"),
+            n(&c, "binary_added"),
+            n(&c, "binary_deleted"),
+            s(&c, "first_commit"),
+            s(&c, "last_commit"),
+        );
+    }
+    let _ = writeln!(o, "];");
+    let _ = writeln!(o, "pub static MODELS: &[Model] = &[");
+    for m in rows(json, "models") {
+        let _ = writeln!(
+            o,
+            "    Model {{ company: {}, model: {}, version: {}, commits: {}, lines_added: {}, lines_deleted: {} }},",
+            s(&m, "company"),
+            s(&m, "model"),
+            s(&m, "version"),
+            n(&m, "commits"),
+            n(&m, "lines_added"),
+            n(&m, "lines_deleted"),
+        );
+    }
+    let _ = writeln!(o, "];");
+    o
+}

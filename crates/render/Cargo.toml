@@ -1,0 +1,23 @@
+# Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE.
+[package]
+name = "lantern-word-render"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Lantern Word rasteriser: pages and thumbnails from the layout display list (vello_cpu), PNG/JPEG export"
+
+[lints]
+workspace = true
+
+[dependencies]
+lantern-word-geom = { workspace = true, features = ["image"] }
+lantern-word-doc = { workspace = true }
+lantern-word-fonts = { workspace = true }
+lantern-word-layout = { workspace = true }
+lantern-metafile = { workspace = true }
+vello_cpu = { workspace = true }
+image = { workspace = true }
+log = { workspace = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+vello_cpu = { workspace = true, features = ["multithreading"] }

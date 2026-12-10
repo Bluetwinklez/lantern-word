@@ -1,0 +1,86 @@
+# Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE.
+[package]
+name = "lantern-word"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+default-run = "lantern-word"
+description = "Lantern Word desktop app"
+
+[lints]
+workspace = true
+
+[dependencies]
+lantern-word-doc = { workspace = true }
+lantern-word-engine = { workspace = true }
+lantern-word-proof = { workspace = true }
+# Fonts the user added (#582) load from the settings folder at start-up.
+lantern-word-fonts = { workspace = true }
+lantern-word-ui-egui = { workspace = true }
+# The clipboard's PNG decoder.
+lantern-word-geom = { workspace = true, features = ["image"] }
+# The control key file's location (shared with the MCP bridge).
+lantern-word-control-key = { workspace = true }
+eframe = { workspace = true, features = ["default_fonts", "wgpu", "accesskit", "clipboard", "wayland", "x11", "links"] }
+egui = { workspace = true }
+serde_json = { workspace = true }
+log = { workspace = true }
+# The nightly launch profile's refusal dialog (a native message box, like the app's other OS errors).
+rfd = { workspace = true }
+thiserror = { workspace = true }
+# The suite's shared libraries: the runtime hooks (`ui`, `ui-app`), file dialogs, the control
+# channel's arguments, the GPU choice, printing, settings and window placement, the OS appearance
+# reader and the system clipboard.
+lantern = { workspace = true, features = [
+    "ui",
+    "ui-app",
+    "dialogs",
+    "automation",
+    "automation-agents",
+    "gpu-startup",
+    "print",
+    "settings",
+    "window",
+    "platform-appearance",
+    "platform-clipboard-system",
+] }
+lantern-nightly = { workspace = true }
+
+[dev-dependencies]
+# Temporary settings folders for the `prefs` tests.
+tempfile = "3"
+# The frame driver of the `smoke` test.
+lantern = { workspace = true, features = ["ui-testing"] }
+
+[build-dependencies]
+# Icon + VERSIONINFO for lantern-word.exe; build.rs only uses it when the target is Windows.
+winresource = "0.1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# Finder double-click, Open With, Dock drops and `open -a Lantern Word letter.docx` arrive as a
+# kAEOpenDocuments Apple event, which winit doesn't handle (#27).
+lantern = { workspace = true, features = ["platform-apple-events", "menu"] }
+winit = { version = "0.30", default-features = false }
+
+[target.'cfg(all(unix, not(any(target_os = "macos", target_os = "linux"))))'.dependencies]
+winit = { version = "0.30", default-features = false, features = ["x11"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Retain X11 fallback; draw Wayland client-side controls without bundled title fonts.
+winit = { version = "0.30", default-features = false, features = ["x11", "wayland-csd-adwaita-notitle"] }
+
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+# Check that the libraries winit's X11 backend opens are installed before choosing XWayland (see
+# `x11_libraries` in main.rs). Both are already in the build through winit's `x11` feature, at
+# these versions and with this feature.
+x11-dl = "2.21"
+xkbcommon-dl = { version = "0.4.2", features = ["x11"] }
+
+[target.'cfg(windows)'.dependencies]
+# The update helper: a copy of this program started with `--finish-update`
+# (`lantern::update::self_update::finish`).
+lantern = { workspace = true, features = ["update"] }
+# The nightly Windows identity: an explicit AppUserModelID, so Nightly gets its own taskbar
+# button instead of sharing the stable app's (#16335's rule for the suite).
+winsafe = { version = "=0.0.29", default-features = false, features = ["user", "shell"] }

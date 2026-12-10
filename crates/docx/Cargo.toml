@@ -1,0 +1,28 @@
+# Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE.
+[package]
+name = "lantern-word-docx"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Lantern Word DOCX (OOXML WordprocessingML) reader and writer"
+
+[lints]
+workspace = true
+
+[dependencies]
+lantern-docx = { workspace = true }
+lantern-wordmodel = { workspace = true }
+lantern-word-doc = { workspace = true }
+lantern-xml = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+log = { workspace = true }
+
+[dev-dependencies]
+lantern-word-doc = { workspace = true, features = ["test-support"] }
+lantern-word-geom = { workspace = true, features = ["image"] }
+base64 = { workspace = true }
+cfb = { workspace = true }
+proptest = { workspace = true }
+image = { workspace = true }
+lantern-zip = { workspace = true }
