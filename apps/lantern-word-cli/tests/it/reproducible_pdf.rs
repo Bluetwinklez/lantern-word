@@ -42,7 +42,7 @@ fn check_creation_date(created: &str, expected: &str) {
     for command in ["file.exportPdf", "file.printPdf"] {
         let output = dir.join(format!("{command}.pdf"));
         let params = serde_json::json!({"path": output});
-        let run = Command::new(env!("CARGO_BIN_EXE_lantern_word-cli"))
+        let run = Command::new(env!("CARGO_BIN_EXE_lantern-word-cli"))
             .arg("run")
             .arg("--file")
             .arg(&input)
@@ -68,7 +68,7 @@ fn scratch(name: &str) -> std::path::PathBuf {
 }
 
 fn cli(env: &str, cmds: &[String]) -> std::process::Output {
-    let mut run = Command::new(env!("CARGO_BIN_EXE_lantern_word-cli"));
+    let mut run = Command::new(env!("CARGO_BIN_EXE_lantern-word-cli"));
     run.arg("run").env("SOURCE_DATE_EPOCH", env);
     for c in cmds {
         run.arg("--cmd").arg(c);

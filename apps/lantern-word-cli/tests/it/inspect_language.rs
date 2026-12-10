@@ -34,7 +34,7 @@ fn inspect(dir: &Path, name: &str, styles: &str, body: &str) -> Value {
     }
     let file = dir.join(name);
     std::fs::write(&file, zip.finish().unwrap()).unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_lantern_word-cli")).arg("inspect").arg(file).env("LANTERN_WORD_NO_PREFS", "1").output().unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_lantern-word-cli")).arg("inspect").arg(file).env("LANTERN_WORD_NO_PREFS", "1").output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     serde_json::from_slice(&out.stdout).unwrap()
 }

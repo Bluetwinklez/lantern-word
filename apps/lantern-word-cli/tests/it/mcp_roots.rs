@@ -58,7 +58,7 @@ fn mcp(args: &[String], lines: &[Value]) -> Output {
 
 /// [`mcp`] with these environment variables.
 fn mcp_with(args: &[String], lines: &[Value], env: &[(&str, std::ffi::OsString)]) -> Output {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_lantern_word-cli"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_lantern-word-cli"))
         .arg("mcp")
         .args(args)
         .envs(env.iter().map(|(k, v)| (*k, v)))
@@ -150,7 +150,7 @@ fn with_the_flag_the_launcher_switch_lets_plain_mcp_start() {
     assert!(!off.status.success() && off.stdout.is_empty(), "started with the switch off: {stderr}");
     assert!(stderr.contains("Lantern") && stderr.contains("--automation-read-root"), "{stderr}");
 
-    let cli = s(Path::new(env!("CARGO_BIN_EXE_lantern_word-cli")));
+    let cli = s(Path::new(env!("CARGO_BIN_EXE_lantern-word-cli")));
     let list = json!({"version": 1, "apps": [{"id": "lantern-word", "name": "Lantern Word", "command": cli, "args": ["mcp"]}]});
     std::fs::write(launcher.join("apps.json"), list.to_string()).unwrap();
     let on = mcp_with(&[], &[ping, tool(2, "list_documents", json!({}))], &env);

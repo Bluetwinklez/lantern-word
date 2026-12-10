@@ -4,7 +4,7 @@
 use std::process::Command;
 
 fn cli() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_lantern_word-cli"))
+    Command::new(env!("CARGO_BIN_EXE_lantern-word-cli"))
 }
 
 #[test]

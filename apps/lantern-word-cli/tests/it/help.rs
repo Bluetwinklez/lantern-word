@@ -8,7 +8,7 @@ const SUBCOMMANDS: [&str; 10] = ["convert", "info", "text", "inspect", "render",
 
 fn cli(args: &[&str]) -> Output {
     // `output()` gives the child no stdin, so `mcp` can't wait for a client.
-    Command::new(env!("CARGO_BIN_EXE_lantern_word-cli")).args(args).output().unwrap()
+    Command::new(env!("CARGO_BIN_EXE_lantern-word-cli")).args(args).output().unwrap()
 }
 
 fn assert_prints_usage(args: &[&str]) {

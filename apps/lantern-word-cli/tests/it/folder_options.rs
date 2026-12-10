@@ -12,7 +12,7 @@ fn folder_options_save_home_relative_paths_and_validate_before_reading() {
     std::fs::create_dir_all(&templates).unwrap();
     std::fs::create_dir_all(&dictionaries).unwrap();
     let options = |profile: Option<&Path>, params: Value| {
-        let mut cli = Command::new(env!("CARGO_BIN_EXE_lantern_word-cli"));
+        let mut cli = Command::new(env!("CARGO_BIN_EXE_lantern-word-cli"));
         cli.env_remove("HOME").env_remove("USERPROFILE");
         if let Some(profile) = profile {
             cli.env(if cfg!(windows) { "USERPROFILE" } else { "HOME" }, profile);

@@ -60,7 +60,7 @@ fn convert_confirms_the_write_on_stdout() {
     let d = dir("convert");
     let (input, out) = (d.join("in.txt"), d.join("out.docx"));
     std::fs::write(&input, "Hello").unwrap();
-    let run = Command::new(env!("CARGO_BIN_EXE_lantern_word-cli")).arg("convert").arg(&input).arg(&out).output().unwrap();
+    let run = Command::new(env!("CARGO_BIN_EXE_lantern-word-cli")).arg("convert").arg(&input).arg(&out).output().unwrap();
     assert_wrote_on_stdout(&run, &out);
     let _ = std::fs::remove_dir_all(&d);
 }
@@ -69,7 +69,7 @@ fn convert_confirms_the_write_on_stdout() {
 fn run_confirms_each_save_on_stdout() {
     let d = dir("run");
     let out = d.join("out.docx");
-    let run = Command::new(env!("CARGO_BIN_EXE_lantern_word-cli"))
+    let run = Command::new(env!("CARGO_BIN_EXE_lantern-word-cli"))
         .args(["run", "--template", "blank", "--cmd", r#"text.insert={"text":"x"}"#, "--save"])
         .arg(&out)
         .output()
@@ -92,7 +92,7 @@ fn run_keeps_saving_after_stdout_closes() {
     .unwrap();
     let (reader, writer) = std::io::pipe().unwrap();
     drop(reader);
-    let run = Command::new(env!("CARGO_BIN_EXE_lantern_word-cli")).args(["run", "--script"]).arg(&job).stdout(writer).output().unwrap();
+    let run = Command::new(env!("CARGO_BIN_EXE_lantern-word-cli")).args(["run", "--script"]).arg(&job).stdout(writer).output().unwrap();
     let stderr = String::from_utf8_lossy(&run.stderr);
     assert!(run.status.success(), "status {:?}, stderr: {stderr}", run.status);
     for out in ["first.docx", "second.png"] {
@@ -108,7 +108,7 @@ fn wrote_confirmation_escapes_newlines_and_control_chars_in_paths() {
     let dir_prefix = escape_expected_path(&d.display().to_string());
 
     let out_ctrl = d.join("evil\nline\x1b\u{180e}.docx");
-    let run_ctrl = Command::new(env!("CARGO_BIN_EXE_lantern_word-cli"))
+    let run_ctrl = Command::new(env!("CARGO_BIN_EXE_lantern-word-cli"))
         .args(["run", "--template", "blank", "--cmd", r#"text.insert={"text":"x"}"#, "--save"])
         .arg(&out_ctrl)
         .output()
@@ -118,7 +118,7 @@ fn wrote_confirmation_escapes_newlines_and_control_chars_in_paths() {
     assert_eq!(String::from_utf8_lossy(&run_ctrl.stdout).lines().collect::<Vec<_>>(), vec![expected_ctrl.as_str()]);
 
     let out_backslash = d.join("evil\\nline.docx");
-    let run_backslash = Command::new(env!("CARGO_BIN_EXE_lantern_word-cli"))
+    let run_backslash = Command::new(env!("CARGO_BIN_EXE_lantern-word-cli"))
         .args(["run", "--template", "blank", "--cmd", r#"text.insert={"text":"x"}"#, "--save"])
         .arg(&out_backslash)
         .output()

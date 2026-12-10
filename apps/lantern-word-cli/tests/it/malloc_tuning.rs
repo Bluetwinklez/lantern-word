@@ -41,7 +41,7 @@ fn s(p: &Path) -> String {
 
 fn mcp_environ(tag: &str, set: Option<&str>) -> Vec<String> {
     let dirs = TempDirs::new(tag);
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_lantern_word-cli"));
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_lantern-word-cli"));
     for var in [TRIM_THRESHOLD_VAR, "MALLOC_MMAP_THRESHOLD_", "MALLOC_TOP_PAD_", "MALLOC_MMAP_MAX_", "MALLOC_ARENA_MAX", "GLIBC_TUNABLES"] {
         cmd.env_remove(var);
     }

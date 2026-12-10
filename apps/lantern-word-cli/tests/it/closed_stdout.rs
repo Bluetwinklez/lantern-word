@@ -6,7 +6,7 @@ use std::io::{Read, Write};
 use std::process::{Command, Stdio};
 
 fn cli() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_lantern_word-cli"))
+    Command::new(env!("CARGO_BIN_EXE_lantern-word-cli"))
 }
 
 #[test]
@@ -97,7 +97,7 @@ fn validate_stdout_write_error_is_io_status() {
     for json in [false, true] {
         // Ignore SIGXFSZ so the write returns an error rather than terminating the CLI.
         let mut command = Command::new("/bin/sh");
-        command.args(["-c", "trap '' XFSZ; ulimit -f 0 || exit 99; exec \"$@\"", "sh", env!("CARGO_BIN_EXE_lantern_word-cli"), "validate"]);
+        command.args(["-c", "trap '' XFSZ; ulimit -f 0 || exit 99; exec \"$@\"", "sh", env!("CARGO_BIN_EXE_lantern-word-cli"), "validate"]);
         command.arg(&fixture).stdout(std::fs::File::create(&stdout).unwrap());
         if json {
             command.arg("--json");

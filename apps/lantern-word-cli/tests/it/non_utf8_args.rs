@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::process::{Command, Output};
 
 fn cli(args: &[OsString]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_lantern_word-cli")).args(args).output().unwrap()
+    Command::new(env!("CARGO_BIN_EXE_lantern-word-cli")).args(args).output().unwrap()
 }
 
 /// A temp folder holding `caf\xe9.txt`, whose text is "Bonjour".

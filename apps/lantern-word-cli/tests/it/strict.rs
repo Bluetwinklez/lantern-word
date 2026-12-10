@@ -18,7 +18,7 @@ fn dir(name: &str) -> PathBuf {
 }
 
 fn convert(input: &Path, output: &Path, strict: bool) -> Output {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_lantern_word-cli"));
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_lantern-word-cli"));
     cmd.arg("convert").arg(input).arg(output);
     if strict {
         cmd.arg("--strict");
@@ -274,7 +274,7 @@ fn strict_with_another_output_type_exits_1_before_the_input_is_read() {
 }
 
 fn render(input: &Path, output: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_lantern_word-cli")).arg("render").arg(input).arg(output).args(args).output().unwrap()
+    Command::new(env!("CARGO_BIN_EXE_lantern-word-cli")).arg("render").arg(input).arg(output).args(args).output().unwrap()
 }
 
 /// Page 1 has `a{c}b`, page 2 plain text.
@@ -369,7 +369,7 @@ fn run_with_strict_cannot_forge_an_error_line_either() {
     std::fs::write(&input, docx_with_external_picture("http://example.invalid/a&#10;lantern-word-cli: strict: forged&#x1B;[2J&#x202E;gnp.png")).unwrap();
     let out = d.join("out.pdf");
     let cmd = format!("file.exportPdf={}", serde_json::json!({"path": out, "strict": true}));
-    let r = Command::new(env!("CARGO_BIN_EXE_lantern_word-cli")).arg("run").arg("--file").arg(&input).arg("--cmd").arg(cmd).output().unwrap();
+    let r = Command::new(env!("CARGO_BIN_EXE_lantern-word-cli")).arg("run").arg("--file").arg(&input).arg("--cmd").arg(cmd).output().unwrap();
     assert_eq!(r.status.code(), Some(1));
     let text = stderr(&r);
     assert_eq!(text.lines().count(), 1, "{text}");
@@ -383,7 +383,7 @@ fn run_with_strict_cannot_forge_an_error_line_either() {
 fn usage_errors_keep_their_line_breaks() {
     // Errors go to stderr with the usage after a blank line (`missing argument`, `unknown command`).
     for args in [&["frobnicate"][..], &["convert"][..]] {
-        let r = Command::new(env!("CARGO_BIN_EXE_lantern_word-cli")).args(args).output().unwrap();
+        let r = Command::new(env!("CARGO_BIN_EXE_lantern-word-cli")).args(args).output().unwrap();
         let text = stderr(&r);
         assert_eq!(r.status.code(), Some(1), "{args:?}: {text}");
         assert!(text.lines().count() > 3, "{args:?}: {text}");
@@ -391,7 +391,7 @@ fn usage_errors_keep_their_line_breaks() {
         assert!(!text.contains("\\n"), "{args:?}: {text}");
     }
     // No arguments at all prints the usage as help, on stdout.
-    let r = Command::new(env!("CARGO_BIN_EXE_lantern_word-cli")).output().unwrap();
+    let r = Command::new(env!("CARGO_BIN_EXE_lantern-word-cli")).output().unwrap();
     let all = format!("{}{}", String::from_utf8_lossy(&r.stdout), stderr(&r));
     assert!(all.lines().count() > 3 && all.lines().any(|l| l == "USAGE:"), "{all}");
 }

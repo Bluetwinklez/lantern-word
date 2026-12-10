@@ -11,7 +11,7 @@ fn convert_writes_plain_only_what_cannot_carry_the_password() {
     let input = dir.join("in.docx");
     lantern_word_engine::io::save_path_with(&input, &Document::from_text("Confidential memo"), Some("fixture-memo"), &Default::default()).unwrap();
     let convert = |out: &std::path::Path| {
-        let run = Command::new(env!("CARGO_BIN_EXE_lantern_word-cli"))
+        let run = Command::new(env!("CARGO_BIN_EXE_lantern-word-cli"))
             .arg("convert")
             .arg(&input)
             .arg(out)
