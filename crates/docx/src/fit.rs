@@ -9,13 +9,13 @@ use lantern_docx::DocxError;
 use lantern_word_doc::FitState;
 
 /// The part this crate writes and reads back.
-pub(crate) const PART: &str = "customxml/lantern-wordfit.xml";
+pub(crate) const PART: &str = "customxml/wordcraftfit.xml";
 /// Root element of the store.
-pub(crate) const ROOT: &str = "lantern-wordFit";
+pub(crate) const ROOT: &str = "wordcraftFit";
 /// Namespace of the store.
 pub(crate) const NS: &str = "urn:wordcraft:fit";
 /// Marker attribute the parser keeps (namespace declarations are stripped from `El`).
-pub(crate) const KIND: &str = "lantern-word-fit-v1";
+pub(crate) const KIND: &str = "wordcraft-fit-v1";
 
 /// Serialize `fit` as the custom XML store.
 pub(crate) fn write(fit: &FitState) -> Result<Vec<u8>, DocxError> {

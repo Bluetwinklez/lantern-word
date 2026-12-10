@@ -157,9 +157,9 @@ mod nightly_about_tests {
     #[test]
     fn only_the_nightly_about_offers_the_report_link_and_the_stable_name_is_unchanged() {
         let nightly = super::about_info_for(LaunchIdentity::NightlyV1, Some(COMMIT));
-        assert!(nightly.links.iter().any(|link| link.url == "https://github.com/Bluetwinklez/lantern-word/issues"));
+        assert_eq!(nightly.links.iter().filter(|link| link.url == "https://github.com/Bluetwinklez/lantern-word/issues").count(), 2);
         let stable = super::about_info_for(LaunchIdentity::Stable, Some(COMMIT));
-        assert!(!stable.links.iter().any(|link| link.url == "https://github.com/Bluetwinklez/lantern-word/issues"));
+        assert_eq!(stable.links.iter().filter(|link| link.url == "https://github.com/Bluetwinklez/lantern-word/issues").count(), 1);
         let (name, _, _) = super::about_text(LaunchIdentity::Stable, Some(COMMIT));
         assert_eq!(name, "Lantern Word");
     }

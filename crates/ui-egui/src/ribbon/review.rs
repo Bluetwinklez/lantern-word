@@ -241,7 +241,7 @@ pub(super) fn help(row: &mut RibbonRow<'_>, _app: &mut WordApp) {
             .arrangement(Arrangement::Stacked)
             .show(ui);
         Button::command(CommandRef::new("ui.discord"))
-            .label(tl!("Support\nDiscord").to_string())
+            .label(tl!("Report an\nIssue").to_string())
             .icon(IconId::new("discord"))
             .arrangement(Arrangement::Stacked)
             .show(ui);
