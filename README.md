@@ -1,13 +1,19 @@
 # Lantern Word
 
-An open-source word processor for Windows. Part of [Lantern](https://github.com/Bluetwinklez/lantern).
+An open-source word processor for Windows. Part of the [Lantern](https://github.com/Bluetwinklez/lantern) apps.
 
-Download `lantern-word-<version>-windows-x64.msi` from [Releases](https://github.com/Bluetwinklez/lantern-word/releases) and verify it against `SHA256SUMS.txt`.
+## Install
+
+Install it from [Lantern](https://github.com/Bluetwinklez/lantern), which keeps it up to date, or download
+`lantern-word-<version>-windows-x64.msi` from [Releases](https://github.com/Bluetwinklez/lantern-word/releases)
+and check it against `SHA256SUMS.txt`.
 
 ## Origin and licence
 
-Modified from an MIT OR Apache-2.0 project. Original LICENSE, NOTICE, ATTRIBUTION,
-Copyright (c) 2026 ArtCraft Team and the WordCraft contributors. Required notices are in [NOTICE](NOTICE).
-release and changes. Lantern is not affiliated with or endorsed by the original authors.
+This is a modified version of an open-source project, licensed MIT OR Apache-2.0
+(`LICENSE-MIT`, `LICENSE-APACHE`). The original copyright and third-party notices are kept in
+`NOTICE`, `ATTRIBUTION.md` and `contributors/`; the end of `NOTICE` describes what was changed.
+Lantern is not affiliated with or endorsed by the original authors.
 
-Shared libraries: [lantern-libs](https://github.com/Bluetwinklez/lantern-libs).
+Shared code: [lantern-libs](https://github.com/Bluetwinklez/lantern-libs), which also holds the
+script that produces this tree from an upstream release (`rename/`).
