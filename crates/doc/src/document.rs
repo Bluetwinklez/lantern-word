@@ -752,6 +752,18 @@ impl Document {
         free_id(largest, used.into_iter(), 1).unwrap_or(0)
     }
 
+    /// Whether the body or a story part contains an inline object matching `wants`.
+    /// Uses the same paragraph scope as [`Document::objects_mut`].
+    pub fn has_inline_object(&self, wants: &dyn Fn(&InlineObject) -> bool) -> bool {
+        self.body.iter().chain(self.parts.values().flat_map(|p| p.blocks.iter())).any(|block| Self::block_has_inline_object(block, wants))
+    }
+
+    fn block_has_inline_object(block: &Block, wants: &dyn Fn(&InlineObject) -> bool) -> bool {
+        let mut found = false;
+        edit::each_para(block, 0, &mut |p| found = found || p.objects.iter().any(wants));
+        found
+    }
+
     /// Change every inline object in every story (paragraphs inside tables too), copying only
     /// the blocks whose paragraphs `wants` says have objects to change.
     pub fn objects_mut(&mut self, wants: &dyn Fn(&InlineObject) -> bool, f: &mut dyn FnMut(&mut InlineObject)) {
@@ -759,9 +771,7 @@ impl Document {
         stories.extend(self.parts.values_mut().map(|p| &mut p.blocks));
         for blocks in stories {
             for b in blocks.iter_mut() {
-                let mut any = false;
-                edit::each_para(b, 0, &mut |p| any |= p.objects.iter().any(wants));
-                if any {
+                if Self::block_has_inline_object(b, wants) {
                     edit::each_para_mut(Arc::make_mut(b), 0, &mut |p| {
                         if p.objects.iter().any(wants) {
                             p.objects.iter_mut().filter(|o| wants(o)).for_each(&mut *f);

@@ -99,18 +99,21 @@ pub fn save(ext: &str, doc: &Document, opts: &crate::io::ExportOptions) -> Optio
 }
 
 /// Export an appearance of charts to formats that write images but cannot write editable charts.
-fn with_chart_pictures(doc: &Document) -> Document {
+fn with_chart_pictures(doc: &Document) -> std::borrow::Cow<'_, Document> {
     use lantern_word_doc::graphic::GraphicKind;
     use lantern_word_doc::para::InlineObject;
 
-    let mut output = doc.clone();
-    let mut media = Document::new();
-    media.media = std::mem::take(&mut output.media);
     let visible_chart = |o: &InlineObject| {
         matches!(o, InlineObject::Graphic { graphic, w, h, float, .. }
             if graphic.kind == GraphicKind::Chart && !graphic.items.is_empty() && !float.hidden
                 && w.is_finite() && h.is_finite() && *w > 0.0 && *h > 0.0)
     };
+    if !doc.has_inline_object(&visible_chart) {
+        return std::borrow::Cow::Borrowed(doc);
+    }
+    let mut output = doc.clone();
+    let mut media = Document::new();
+    media.media = std::mem::take(&mut output.media);
     output.objects_mut(&visible_chart, &mut |obj| {
         let InlineObject::Graphic { w, h, alt, float, graphic } = obj else { return };
         let area = lantern_word_geom::Rect::new(0.0, 0.0, *w, *h);
@@ -132,7 +135,7 @@ fn with_chart_pictures(doc: &Document) -> Document {
         }
     });
     output.media = media.media;
-    output
+    std::borrow::Cow::Owned(output)
 }
 
 /// Write the PDF and let the caller inspect its rendered layout.
