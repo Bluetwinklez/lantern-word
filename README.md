@@ -10,4 +10,4 @@ Modified from an MIT OR Apache-2.0 project. Original LICENSE, NOTICE, ATTRIBUTIO
 Copyright (c) 2026 ArtCraft Team and the WordCraft contributors. Required notices are in [NOTICE](NOTICE).
 release and changes. Lantern is not affiliated with or endorsed by the original authors.
 
-Shared libraries: [lantern-libs](https://github.com/Bluetwinklez/lantern-libs).
+Shared libraries: [lantern-libs](https://github.com/LanternSuite/lantern-libs).
