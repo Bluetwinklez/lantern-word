@@ -389,6 +389,36 @@ fn start_screen_shows_file_home_and_esc_leaves_no_document() {
     assert!(!b.ui.backstage && b.has_document());
 }
 
+#[test]
+fn start_screen_repaint_scheduling_settles_with_a_normal_store() {
+    use std::time::Duration;
+
+    let mut a = app();
+    a.session.normal_store = Some(lantern_word_engine::normal_template::MemoryStore::new());
+    a.set_software_drawing(true);
+    assert!(a.start_screen());
+    let mut h = harness(a);
+    let delay = |h: &egui_kittest::Harness<'static, WordApp>| {
+        h.output().viewport_output.get(&egui::ViewportId::ROOT).map_or(Duration::MAX, |v| v.repaint_delay)
+    };
+
+    h.input_mut().focused = false;
+    h.event(egui::Event::WindowFocused(false));
+    h.run_steps(8);
+    assert!(h.query_by_label("Blank document").is_some());
+    assert!(delay(&h) > Duration::from_secs(1), "unfocused Home must stop polling once thumbnails settle");
+
+    h.input_mut().viewports.entry(egui::ViewportId::ROOT).or_default().minimized = Some(true);
+    h.state_mut().frame_ms = -1.0;
+    h.run_steps(4);
+    assert_eq!(h.state().frame_ms, -1.0, "minimized Home skips drawing");
+    assert_eq!(delay(&h), Duration::MAX, "minimized Home has no repaint deadline");
+
+    h.input_mut().viewports.entry(egui::ViewportId::ROOT).or_default().minimized = Some(false);
+    h.run_steps(4);
+    assert!(h.query_by_label("Blank document").is_some(), "restoring the window brings Home back");
+}
+
 /// #1129: the empty window's File tab goes back to the Backstage with only Home, New, Open
 /// and Options; picking Blank document there opens one, ready for typing.
 #[test]

@@ -49,34 +49,22 @@ pub(crate) struct TemplateThumbs {
 
 impl TemplateThumbs {
     /// The source for the app's region and Normal template as they are now.
-    pub(crate) fn of(app: &crate::WordApp, ctx: &egui::Context) -> Self {
+    pub(crate) fn of(app: &crate::WordApp) -> Self {
         let normal_store = app.session.normal_store.clone();
-        let normal_stamp = normal_stamp(&normal_store, ctx);
+        let normal_stamp = normal_stamp(normal_store.as_deref());
         TemplateThumbs { region: app.session.region(), normal_store, normal_stamp }
     }
 }
 
-/// A hash of the stored Normal template (0 for none), read at most once a second while the New
-/// page shows: another window may change it, so the page repaints a second later to look again.
-pub(crate) fn normal_stamp(store: &Option<std::sync::Arc<dyn lantern_word_engine::normal_template::NormalStore>>, ctx: &egui::Context) -> u64 {
+/// A hash of the stored Normal template (0 for none). Hosts wake the gallery on storage changes.
+fn normal_stamp(store: Option<&dyn lantern_word_engine::normal_template::NormalStore>) -> u64 {
     use std::hash::{Hash, Hasher};
     let Some(store) = store else { return 0 };
-    let id = egui::Id::unique("normal-template-stamp");
-    let now = ctx.input(|i| i.time);
-    ctx.request_repaint_after(std::time::Duration::from_secs(1));
-    if let Some((at, stamp)) = ctx.data(|d| d.get_temp::<(f64, u64)>(id))
-        && now - at < 1.0
-        && now >= at
-    {
-        return stamp;
-    }
-    let stamp = store.load().ok().flatten().map_or(0, |b| {
+    store.load().ok().flatten().map_or(0, |b| {
         let mut h = std::collections::hash_map::DefaultHasher::new();
         b.hash(&mut h);
         h.finish().max(1)
-    });
-    ctx.data_mut(|d| d.insert_temp(id, (now, stamp)));
-    stamp
+    })
 }
 
 impl ThumbSource<ThumbKey> for TemplateThumbs {
@@ -122,7 +110,7 @@ mod tests {
             ThumbRender::Ready(image) => image.size,
             _ => panic!("the blank tile renders"),
         };
-        let before = TemplateThumbs::of(&app, &egui::Context::default());
+        let before = TemplateThumbs::of(&app);
         let was = (before.revision(&blank, &request), before.revision(&other, &request));
 
         // Another window saves the template: this one's commands never ran.
@@ -131,7 +119,7 @@ mod tests {
         elsewhere.run("layout.orientation", &json!({"value": "landscape"})).unwrap();
         elsewhere.run("layout.setDefault", &json!({})).unwrap();
 
-        let after = TemplateThumbs::of(&app, &egui::Context::default());
+        let after = TemplateThumbs::of(&app);
         assert!(after.revision(&blank, &request) != was.0, "the blank tile is redrawn");
         assert!(after.revision(&other, &request) == was.1, "the others keep their picture");
         assert!(shape(&after)[0] > shape(&after)[1], "and shows the landscape page");

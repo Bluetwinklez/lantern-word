@@ -26,6 +26,7 @@ eframe = { workspace = true, features = ["default_fonts", "wgpu", "accesskit", "
 egui = { workspace = true }
 serde_json = { workspace = true }
 log = { workspace = true }
+notify = "9"
 # The nightly launch profile's refusal dialog (a native message box, like the app's other OS errors).
 rfd = { workspace = true }
 thiserror = { workspace = true }

@@ -8,6 +8,7 @@
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use lantern::settings::{LegacyFile, LoadReport, Location, OpenOptions, SettingsStore, SharedSettings, Source};
 use lantern::window::restore::Store;
@@ -30,12 +31,44 @@ pub fn user_dict_path() -> Option<PathBuf> {
 
 /// `Normal.dotx` in the settings folder: the Normal template new documents start from (#4237).
 /// Runs without preferences have none, so they use the built-in formatting and never change it.
-pub fn normal_store() -> Option<std::sync::Arc<dyn lantern_word_engine::normal_template::NormalStore>> {
+pub fn normal_store() -> Option<Arc<lantern_word_engine::normal_template::FileStore>> {
     if !enabled() {
         return None;
     }
     let dir = lantern_word_control_key::settings_dir()?;
     Some(lantern_word_engine::normal_template::FileStore::in_dir(&dir))
+}
+
+/// Wake the gallery when another process writes, replaces or removes Normal.dotx.
+pub fn watch_normal_template(path: &Path, ctx: &egui::Context) -> Option<notify::RecommendedWatcher> {
+    use notify::{EventKind, RecursiveMode, Watcher as _};
+
+    let dir = path.parent()?;
+    let name = path.file_name()?.to_owned();
+    // Watch the containing directory so an atomic replacement keeps the watch in place.
+    if let Err(error) = std::fs::create_dir_all(dir) {
+        log::warn!("cannot watch the Normal template: {error}");
+        return None;
+    }
+    let ctx = ctx.clone();
+    let watcher = notify::recommended_watcher(move |result: notify::Result<notify::Event>| match result {
+        Ok(event) if !matches!(event.kind, EventKind::Access(_)) && event.paths.iter().any(|path| path.file_name() == Some(name.as_os_str())) => {
+            ctx.request_repaint_of(egui::ViewportId::ROOT);
+        }
+        Ok(_) => {}
+        Err(error) => log::warn!("Normal template watch: {error}"),
+    })
+    .and_then(|mut watcher| {
+        watcher.watch(dir, RecursiveMode::NonRecursive)?;
+        Ok(watcher)
+    });
+    match watcher {
+        Ok(watcher) => Some(watcher),
+        Err(error) => {
+            log::warn!("cannot watch the Normal template: {error}");
+            None
+        }
+    }
 }
 
 /// Opens the settings store in the settings folder, or in memory when `enabled` is false or there

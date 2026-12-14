@@ -8661,6 +8661,7 @@ dependencies = [
  "eframe",
  "egui",
  "log",
+ "notify",
  "rfd",
  "serde_json",
  "tempfile",

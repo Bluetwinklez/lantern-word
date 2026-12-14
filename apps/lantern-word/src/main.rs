@@ -66,6 +66,8 @@ struct App {
     /// Feeds the files dropped on the window into the app's intake (`Services::intake`), the one
     /// queue the OS's requests are read from.
     drops: IntakeSender,
+    /// Keeps the Normal template's filesystem subscription alive for this run.
+    _normal_template_watch: Option<notify::RecommendedWatcher>,
     /// The settings store the app saves through; flushed once the app is done.
     settings: SharedSettings<Prefs>,
     /// The print spool, a handle on the one in the app's services: jobs being sent finish first.
@@ -924,7 +926,11 @@ fn main() -> eframe::Result {
         let doc = if sample { lantern_word_engine::sample::sample_document() } else { lantern_word_engine::doc::Document::new() };
         let mut session = Session::new(doc);
         session.system_region = region;
-        session.normal_store = prefs::normal_store();
+        let normal_store = prefs::normal_store();
+        let normal_template_watch = normal_store.as_ref().and_then(|store| prefs::watch_normal_template(&store.path, &ctx));
+        if let Some(store) = normal_store {
+            session.normal_store = Some(store);
+        }
         // The custom dictionary's words (#40) count as loaded settings.
         if prefs::enabled()
             && let Some(path) = prefs::user_dict_path()
@@ -1056,6 +1062,7 @@ fn main() -> eframe::Result {
             #[cfg(any(target_os = "macos", target_os = "linux"))]
             dialog_windows,
             drops,
+            _normal_template_watch: normal_template_watch,
             settings,
             spool,
             control: control_server,
@@ -1278,6 +1285,7 @@ mod smoke {
                     #[cfg(any(target_os = "macos", target_os = "linux"))]
                     dialog_windows: Arc::new(DialogWindows::default()),
                     drops,
+                    _normal_template_watch: None,
                     settings,
                     spool,
                     control: None,

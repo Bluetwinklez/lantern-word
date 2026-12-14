@@ -121,6 +121,9 @@ pub fn start() {
                     let mut session = Session::new(doc);
                     session.system_region = region;
                     session.normal_store = Some(std::sync::Arc::new(NormalStore));
+                    if let Err(error) = watch_normal_template(&ctx) {
+                        log::warn!("cannot watch the Normal template: {error:?}");
+                    }
                     let messages = Rc::new(RefCell::new(Vec::new()));
                     let mut services = services(&host, ctx.clone(), dirty, messages.clone(), intake);
                     if let Some(bridge) = &app_bridge {
@@ -434,6 +437,21 @@ fn local_storage() -> Option<web_sys::Storage> {
 
 /// The `localStorage` key of the Normal template (#4237): the `Normal.dotx` bytes, base64.
 const NORMAL_KEY: &str = "lantern_word.normal";
+
+/// Wake the gallery when another tab writes or clears the shared template.
+fn watch_normal_template(ctx: &egui::Context) -> Result<(), wasm_bindgen::JsValue> {
+    let Some(window) = web_sys::window() else { return Ok(()) };
+    let wake = waker(ctx);
+    let on_storage = wasm_bindgen::closure::Closure::<dyn FnMut(web_sys::StorageEvent)>::new(move |event: web_sys::StorageEvent| {
+        if event.key().as_deref().is_none_or(|key| key == NORMAL_KEY) {
+            wake();
+        }
+    });
+    window.add_event_listener_with_callback("storage", on_storage.as_ref().unchecked_ref())?;
+    // The listener lives as long as the page.
+    on_storage.forget();
+    Ok(())
+}
 
 /// The Normal template in `localStorage` under [`NORMAL_KEY`], apart from the preferences so a
 /// damaged or oversized template never costs them. `localStorage` writes a value whole.

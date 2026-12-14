@@ -465,6 +465,11 @@ impl WordApp {
     /// Switch Windows) ends this window's drawing for the frame: the rest would be the other
     /// window's.
     pub(crate) fn window_ui(&mut self, ui: &mut egui::Ui) {
+        // Keep window registration and event-driven logic, but skip the shell and its animation
+        // requests when the native backend runs a pass for a minimized viewport.
+        if ui.input(|input| input.viewport().minimized == Some(true)) {
+            return;
+        }
         let window = self.windows.shown();
         let moved = |app: &WordApp| app.windows.shown() != window;
         let t0 = monotonic_ms();
