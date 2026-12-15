@@ -104,6 +104,16 @@ pub(crate) fn open_password(app: &mut WordApp, name: &str, then: &str, params: V
     open_prompt(app, None, Ask::Open { name: name.to_owned(), then: then.to_owned(), params }, None)
 }
 
+/// Prompt again after a background reader refused the supplied password.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn retry_open_password(app: &mut WordApp, name: &str, then: &str, mut params: Value) {
+    if let Some(object) = params.as_object_mut() {
+        object.remove("password");
+    }
+    let error = tl!("That password isn't right. Check it (passwords are case-sensitive) and try again.").to_string();
+    open_prompt(app, None, Ask::Open { name: name.to_owned(), then: then.to_owned(), params }, Some(error));
+}
+
 fn settle_password(app: &mut WordApp, _ctx: &egui::Context, id: DialogId) -> Settle {
     let Some(result) = app.dialog_host.take_by_id::<PasswordPrompt>(id) else {
         return Settle::Keep;
@@ -116,6 +126,10 @@ fn settle_password(app: &mut WordApp, _ctx: &egui::Context, id: DialogId) -> Set
             let mut p = params.clone();
             if let Some(o) = p.as_object_mut() {
                 o.insert("password".into(), json!(secret.expose()));
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            if app.queue_password_open(&then, &p).is_some() {
+                return Settle::Done;
             }
             // `execute`, not `run`: Save Changes was asked when the open began. The command that
             // asked runs again, so a protected template still starts a new document (#3433).

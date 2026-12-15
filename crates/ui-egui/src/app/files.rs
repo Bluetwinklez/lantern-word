@@ -776,15 +776,25 @@ impl WordApp {
     /// It never writes over the file once another program has changed it (#7069): that is such a
     /// failure, and the user decides by saving (or reopening the file).
     pub(crate) fn autosave_tick(&mut self, now: f64) {
+        #[cfg(not(target_arch = "wasm32"))]
+        self.settle_autosave();
         if self.autosaves() && self.session.dirty && now - self.last_autosave > 2500.0 && self.canvas.glide.since_restart_ms(now) > 1500.0 {
             self.last_autosave = now;
+            #[cfg(not(target_arch = "wasm32"))]
+            if self.queue_autosave() {
+                return;
+            }
             if let Err(e) = self.session.run("file.save", &json!({"ifUnchanged": true})) {
-                log::warn!("AutoSave failed: {e}");
-                self.autosave_path = None;
-                self.autosave_choice = None;
-                self.status(i18n::fmt(tl!("AutoSave failed: {error}. Save the document to turn AutoSave back on."), &[("error", &e.to_string())]));
+                self.disable_failed_autosave(&e.to_string());
             }
         }
+    }
+
+    pub(super) fn disable_failed_autosave(&mut self, error: &str) {
+        log::warn!("AutoSave failed: {error}");
+        self.autosave_path = None;
+        self.autosave_choice = None;
+        self.status(i18n::fmt(tl!("AutoSave failed: {error}. Save the document to turn AutoSave back on."), &[("error", error)]));
     }
 
     /// What arrived through the platform's file intake: documents open, pictures insert,

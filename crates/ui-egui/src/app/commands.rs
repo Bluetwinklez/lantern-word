@@ -11,6 +11,8 @@ use super::{
 };
 use crate::{colors, paste_picture};
 
+type PreparedOpen = Result<lantern_word_engine::cmd::file::PreparedOpen, lantern_word_engine::CmdError>;
+
 /// The document's own save stamps: zoom, last-modified-by, created, modified and revision.
 type SaveStamps = (Option<lantern_word_doc::Zoom>, String, String, String, u32);
 
@@ -239,6 +241,10 @@ impl WordApp {
     }
 
     fn execute_command(&mut self, id: &str, params: Value, bitmap_if_empty: bool) -> Result<Value, String> {
+        self.execute_command_with_open(id, params, bitmap_if_empty, None)
+    }
+
+    fn execute_command_with_open(&mut self, id: &str, params: Value, bitmap_if_empty: bool, input: Option<PreparedOpen>) -> Result<Value, String> {
         self.clear_command_targets(id);
         if let Some(error) = self.document_required_error(id) {
             return Err(error);
@@ -380,7 +386,11 @@ impl WordApp {
         let composing_before = !self.canvas.ime_preedit.is_empty();
         let old_path = self.session.path.clone();
         let stroke_undo_keeps_view = id == "edit.undo" && self.session.stroke_undo_keeps_selection();
-        let r = if self.ime_origin { self.session.run_ime(id, &params) } else { self.session.run(id, &params) };
+        let r = match input {
+            Some(input) => self.session.run_prepared_open(id == "file.newFromTemplate", &params, input),
+            None if self.ime_origin => self.session.run_ime(id, &params),
+            None => self.session.run(id, &params),
+        };
         // Only the engine's no-content result can fall back. Protection and insertion failures
         // still report their own error, and the empty paste did not create an undo step.
         if bitmap_if_empty
@@ -486,10 +496,30 @@ impl WordApp {
                 file_dialogs::Asked::Busy => Ok(json!({"saved": false})),
             };
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(pending) = self.queue_open(id, &params) {
+            return Ok(pending);
+        }
+        self.finish_user_command(id, params, None)
+    }
+
+    pub(super) fn finish_user_command(&mut self, id: &str, params: Value, input: Option<PreparedOpen>) -> Result<Value, String> {
         // Opening a file, or a new document from a template, reads a file that may be protected.
         let retry = matches!(id, "file.open" | "file.newFromTemplate").then(|| params.clone());
         let retry_path = retry.clone();
-        let r = self.execute(id, params);
+        #[cfg(not(target_arch = "wasm32"))]
+        let background = input.is_some();
+        let r = self.execute_command_with_open(id, params, false, input);
+        #[cfg(not(target_arch = "wasm32"))]
+        if background
+            && let (Err(e), Some(params)) = (&r, retry.as_ref())
+            && lantern_word_engine::io::wrong_password(e)
+        {
+            let path = params.get("path").and_then(Value::as_str).unwrap_or("");
+            let name = std::path::Path::new(path).file_name().map_or_else(|| path.into(), |n| n.to_string_lossy().into_owned());
+            dialogs::prompts::retry_open_password(self, &name, id, params.clone());
+            return Ok(json!({"pending": "password"}));
+        }
         if let (Err(e), Some(params)) = (&r, retry)
             && lantern_word_engine::io::needs_password(e)
         {

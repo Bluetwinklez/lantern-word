@@ -116,7 +116,7 @@ fn extend_to(s: &mut Session, to: Pos) {
 }
 
 /// Run a command with the column block in mind (called by `Session::run` for every command).
-pub(crate) fn dispatch(s: &mut Session, id: &str, mutates: bool, run: fn(&mut Session, &Value) -> CmdResult, v: &Value) -> CmdResult {
+pub(crate) fn dispatch(s: &mut Session, id: &str, mutates: bool, mut run: impl FnMut(&mut Session, &Value) -> CmdResult, v: &Value) -> CmdResult {
     // A block the selection has moved away from is gone.
     if s.column.as_ref().is_some_and(|c| c.sel != s.sel) {
         s.column = None;
@@ -275,7 +275,7 @@ fn delete(s: &mut Session, segs: &[(Pos, Pos)]) -> Result<(), CmdError> {
 }
 
 /// Run a selection command once per non-empty row, then restore the block.
-fn per_row(s: &mut Session, run: fn(&mut Session, &Value) -> CmdResult, v: &Value, segs: &[(Pos, Pos)]) -> CmdResult {
+fn per_row(s: &mut Session, mut run: impl FnMut(&mut Session, &Value) -> CmdResult, v: &Value, segs: &[(Pos, Pos)]) -> CmdResult {
     let block = s.column.take();
     for (a, b) in segs.iter().rev() {
         let (a, b) = (s.doc.clamp(a), s.doc.clamp(b));

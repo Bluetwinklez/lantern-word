@@ -247,11 +247,15 @@ fn page_hf_part(s: &mut Session, page: usize, header: bool) -> Result<u32, CmdEr
 /// (one empty paragraph). The list keeps them after they are taken away, so one an undo brings
 /// back is taken away again on the next close.
 pub(super) fn new_empty_headers(s: &Session) -> Vec<u32> {
-    s.new_header_parts
+    empty_headers(&s.doc, &s.new_header_parts)
+}
+
+fn empty_headers(doc: &lantern_word_doc::Document, candidates: &[u32]) -> Vec<u32> {
+    candidates
         .iter()
         .copied()
         .filter(|id| {
-            s.doc.parts.get(id).is_some_and(|part| {
+            doc.parts.get(id).is_some_and(|part| {
                 matches!(part.kind, PartKind::Header | PartKind::Footer)
                     && part.blocks.len() == 1
                     && part.blocks.first().is_some_and(|b| matches!(&**b, Block::Para(p) if p.text.is_empty() && p.objects.is_empty()))
@@ -269,6 +273,13 @@ pub(crate) fn saved_copy(s: &Session) -> Option<lantern_word_doc::Document> {
     }
     let mut doc = s.doc.clone();
     strip_headers(&mut doc, &ids).then_some(doc)
+}
+
+/// Strip temporary empty headers from an owned save snapshot.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn clean_save_snapshot(doc: &mut lantern_word_doc::Document, candidates: &[u32]) {
+    let ids = empty_headers(doc, candidates);
+    strip_headers(doc, &ids);
 }
 
 /// Takes headers/footers `ids` out of the document and every section that refers to them;

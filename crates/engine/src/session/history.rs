@@ -107,13 +107,17 @@ impl Session {
     /// front end that writes the bytes itself (the web build's download, #262). Like Word, the
     /// document also keeps the zoom it is shown at (#995).
     pub fn stamp_save(&mut self) {
-        self.doc.settings.zoom = crate::cmd::view::saved_zoom(&self.view);
-        let core = &mut self.doc.core;
+        Self::stamp_document(&mut self.doc, &self.view, &self.author);
+    }
+
+    pub(crate) fn stamp_document(doc: &mut Document, view: &super::ViewState, author: &str) {
+        doc.settings.zoom = crate::cmd::view::saved_zoom(view);
+        let core = &mut doc.core;
         core.modified = crate::cmd::saved_iso();
         if core.created.is_empty() {
             core.created = core.modified.clone();
         }
-        core.last_modified_by = self.author.clone();
+        core.last_modified_by = author.to_string();
         core.revision = core.revision.saturating_add(1);
     }
 

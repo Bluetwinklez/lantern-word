@@ -14,6 +14,8 @@ mod items;
 mod links;
 mod objects;
 
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use header_footer::clean_save_snapshot;
 pub(crate) use header_footer::saved_copy;
 use header_footer::{create_hf, edit_hf, header_footer, new_empty_headers, remove_first_hf, strip_headers};
 pub use items::{

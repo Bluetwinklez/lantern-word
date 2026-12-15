@@ -4,6 +4,8 @@
 //! field by field, when they become active. Swapping moves the fields: nothing is cloned, laid
 //! out again or thrown away, so a host may switch documents as often as it likes.
 
+use std::borrow::Cow;
+use std::ffi::OsStr;
 use std::path::{Path as FsPath, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -186,13 +188,43 @@ pub struct DocInfo {
     pub active: bool,
 }
 
-fn title(path: Option<&FsPath>, file_name: Option<&str>, doc: &Document, untitled: u32) -> String {
-    match (path, file_name) {
-        (Some(p), _) => p.file_stem().map_or_else(|| p.to_string_lossy().to_string(), |s| s.to_string_lossy().to_string()),
-        (None, Some(name)) => name.to_string(),
-        (None, None) if !doc.core.title.is_empty() => doc.core.title.clone(),
-        (None, None) => untitled_name(untitled),
+/// Inputs to a document's title, borrowed from the session when possible.
+#[derive(PartialEq, Eq)]
+pub enum DocumentTitle<'a> {
+    File(Cow<'a, OsStr>),
+    Name(Cow<'a, str>),
+    Untitled(u32),
+}
+
+impl DocumentTitle<'_> {
+    pub fn into_owned(self) -> DocumentTitle<'static> {
+        match self {
+            Self::File(name) => DocumentTitle::File(Cow::Owned(name.into_owned())),
+            Self::Name(name) => DocumentTitle::Name(Cow::Owned(name.into_owned())),
+            Self::Untitled(n) => DocumentTitle::Untitled(n),
+        }
     }
+
+    pub fn english(&self) -> String {
+        match self {
+            Self::File(name) => name.to_string_lossy().into_owned(),
+            Self::Name(name) => name.to_string(),
+            Self::Untitled(n) => untitled_name(*n),
+        }
+    }
+}
+
+fn title_source<'a>(path: Option<&'a FsPath>, file_name: Option<&'a str>, doc: &'a Document, untitled: u32) -> DocumentTitle<'a> {
+    match (path, file_name) {
+        (Some(p), _) => DocumentTitle::File(Cow::Borrowed(p.file_stem().unwrap_or_else(|| p.as_os_str()))),
+        (None, Some(name)) => DocumentTitle::Name(Cow::Borrowed(name)),
+        (None, None) if !doc.core.title.is_empty() => DocumentTitle::Name(Cow::Borrowed(&doc.core.title)),
+        (None, None) => DocumentTitle::Untitled(untitled),
+    }
+}
+
+fn title(path: Option<&FsPath>, file_name: Option<&str>, doc: &Document, untitled: u32) -> String {
+    title_source(path, file_name, doc, untitled).english()
 }
 
 impl Session {
@@ -451,6 +483,15 @@ impl Session {
         id == self.document_id || self.others.iter().any(|d| d.document_id == id)
     }
 
+    /// The revision of an open document, including a document parked in another window.
+    pub fn document_revision(&self, id: u64) -> Option<u64> {
+        if id == self.document_id {
+            Some(self.rev)
+        } else {
+            self.others.iter().find(|d| d.document_id == id).map(|d| d.rev)
+        }
+    }
+
     /// Whether the open document `id` has changes that aren't written to a file yet: the
     /// active document's own flag, or a background document's.
     pub fn document_dirty(&self, id: u64) -> bool {
@@ -459,6 +500,7 @@ impl Session {
 
     /// Every open document in the order they were opened, the active one included.
     pub fn documents(&self) -> Vec<DocInfo> {
+        let parked: std::collections::HashMap<_, _> = self.others.iter().map(|d| (d.document_id, d)).collect();
         self.order
             .iter()
             .filter_map(|&id| {
@@ -471,10 +513,23 @@ impl Session {
                         active: true,
                     })
                 } else {
-                    self.others.iter().find(|d| d.document_id == id).map(DocState::info)
+                    parked.get(&id).map(|d| d.info())
                 }
             })
             .collect()
+    }
+
+    /// The inputs to window captions, including the active document. Order can change as
+    /// documents are parked and restored. Reading these inputs needs no title allocation.
+    pub fn document_titles(&self) -> impl Iterator<Item = (u64, DocumentTitle<'_>, bool)> + '_ {
+        std::iter::once((
+            self.document_id,
+            title_source(self.path.as_deref(), self.file_name.as_deref(), &self.doc, self.untitled),
+            self.dirty,
+        ))
+        .chain(self.others.iter().map(|d| {
+            (d.document_id, title_source(d.path.as_deref(), d.file_name.as_deref(), &d.doc, d.untitled), d.dirty)
+        }))
     }
 
     /// Make document `id` the active one, the one commands work on (nothing happens when it

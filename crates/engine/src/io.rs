@@ -208,20 +208,24 @@ pub fn region_page(region: &lantern_word_geom::Region) -> lantern_word_doc::Sect
 /// [`open_bytes_with`] in `region`: a file that gives no page size opens on the region's paper
 /// (see [`region_page`]); a document with its own page size keeps it.
 pub fn open_bytes_in(name: &str, bytes: &[u8], password: Option<&str>, region: &lantern_word_geom::Region) -> Result<(Document, bool), String> {
-    let page = region_page(region);
-    let (doc, encrypted) = read_bytes(name, bytes, password, &page)?;
-    load_embedded_fonts(&doc);
+    let (doc, encrypted) = read_open_bytes(name, bytes, password, region)?;
+    register_embedded_fonts(decode_embedded_fonts(&doc));
     Ok((doc, encrypted))
 }
 
-/// Load the fonts `doc` embeds (#1171) for this run, in memory only: text set in a font that isn't
-/// installed then lays out and exports with it instead of a fallback. Faces already available
-/// stay as they are.
-fn load_embedded_fonts(doc: &Document) {
-    let files: Vec<(Vec<u8>, String)> = lantern_word_docx::embedded_fonts(doc)
+pub(crate) fn read_open_bytes(name: &str, bytes: &[u8], password: Option<&str>, region: &lantern_word_geom::Region) -> Result<(Document, bool), String> {
+    read_bytes(name, bytes, password, &region_page(region))
+}
+
+/// Decode embedded faces while the file is being read. Register them only if the open commits.
+pub(crate) fn decode_embedded_fonts(doc: &Document) -> Vec<(Vec<u8>, String)> {
+    lantern_word_docx::embedded_fonts(doc)
         .into_iter()
         .filter_map(|f| lantern_word_fonts::decode_font_file(&f.data).ok().map(|data| (data, f.name)))
-        .collect();
+        .collect()
+}
+
+pub(crate) fn register_embedded_fonts(files: Vec<(Vec<u8>, String)>) {
     if !files.is_empty() {
         lantern_word_fonts::FontDb::global().add_document_fonts(files);
     }
@@ -494,9 +498,24 @@ pub fn open_path_with(path: &std::path::Path, password: Option<&str>) -> Result<
 /// [`open_path_with`] in `region` (see [`open_bytes_in`]).
 #[cfg(not(target_arch = "wasm32"))]
 pub fn open_path_in(path: &std::path::Path, password: Option<&str>, region: &lantern_word_geom::Region) -> Result<(Document, bool), String> {
+    let (doc, encrypted) = read_open_path(path, password, region)?;
+    if !is_html_path(&path.to_string_lossy()) {
+        register_embedded_fonts(decode_embedded_fonts(&doc));
+    }
+    Ok((doc, encrypted))
+}
+
+pub(crate) fn is_html_path(name: &str) -> bool {
+    matches!(ext_of(name).as_str(), "html" | "htm" | "xhtml")
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn read_open_path(
+    path: &std::path::Path, password: Option<&str>, region: &lantern_word_geom::Region,
+) -> Result<(Document, bool), String> {
     let bytes = read_document(path)?;
     let name = path.to_string_lossy();
-    if matches!(ext_of(&name).as_str(), "html" | "htm" | "xhtml") {
+    if is_html_path(&name) {
         // Pictures referenced by a relative path load from beside the HTML file.
         let images = LocalImages::new(path.parent().unwrap_or(std::path::Path::new("")));
         let html = lantern_word_formats::html::decode(&bytes);
@@ -505,7 +524,7 @@ pub fn open_path_in(path: &std::path::Path, password: Option<&str>, region: &lan
         opened(&mut doc);
         return Ok((doc, false));
     }
-    open_bytes_in(&name, &bytes, password, region)
+    read_open_bytes(&name, &bytes, password, region)
 }
 
 /// Largest document file opened by path.
@@ -933,6 +952,44 @@ fn write_checked(path: &std::path::Path, bytes: &[u8], unchanged: Option<FileSta
     }
 }
 
+/// AutoSave's sibling file, synchronized on the job thread before the session makes it current.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) struct StagedSave {
+    path: std::path::PathBuf,
+    unchanged: FileStamp,
+    replacement: safe_save::PreparedReplacement,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl StagedSave {
+    pub(crate) fn new(
+        path: std::path::PathBuf, unchanged: FileStamp, generate: impl FnOnce() -> Result<Vec<u8>, String>,
+    ) -> Result<Self, String> {
+        crate::file_access::check_write(&path.to_string_lossy())?;
+        check_save_stamp(&path, unchanged)?;
+        let bytes = generate()?;
+        crate::file_access::check_write(&path.to_string_lossy())?;
+        let replacement = safe_save::PreparedReplacement::new(&path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+        Ok(Self { path, unchanged, replacement })
+    }
+
+    pub(crate) fn commit(self) -> Result<FileStamp, String> {
+        crate::file_access::check_write(&self.path.to_string_lossy())?;
+        check_save_stamp(&self.path, self.unchanged)?;
+        let meta = self.replacement.commit().map_err(|e| format!("{}: {e}", self.path.display()))?;
+        Ok(FileStamp::of(&meta))
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn check_save_stamp(path: &std::path::Path, unchanged: FileStamp) -> Result<(), String> {
+    if file_stamp(path) == Some(unchanged) {
+        return Ok(());
+    }
+    let name = path.file_name().map_or_else(|| path.to_string_lossy(), |n| n.to_string_lossy());
+    Err(ChangedOnDisk(name.into_owned()).to_string())
+}
+
 #[cfg(target_arch = "wasm32")]
 pub fn file_stamp(_path: &std::path::Path) -> Option<FileStamp> {
     None
@@ -1025,6 +1082,13 @@ pub fn open_path_with(path: &std::path::Path, _password: Option<&str>) -> Result
 #[cfg(target_arch = "wasm32")]
 pub fn open_path_in(path: &std::path::Path, password: Option<&str>, _region: &lantern_word_geom::Region) -> Result<(Document, bool), String> {
     open_path_with(path, password)
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn read_open_path(
+    path: &std::path::Path, password: Option<&str>, region: &lantern_word_geom::Region,
+) -> Result<(Document, bool), String> {
+    open_path_in(path, password, region)
 }
 
 pub fn save_path(path: &std::path::Path, doc: &Document) -> Result<(), String> {

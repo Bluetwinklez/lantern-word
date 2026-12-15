@@ -23,25 +23,52 @@ pub(super) fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
 /// the destination: an error from it leaves the destination as it was. Returns the new file's
 /// metadata as it was put in place (a rename keeps its size and modified time).
 pub(super) fn write_checked(path: &Path, bytes: &[u8], check: impl FnOnce() -> io::Result<()>) -> io::Result<fs::Metadata> {
-    let permissions = match fs::metadata(path) {
-        Ok(meta) if meta.is_file() => Some(meta.permissions()),
-        Ok(_) => None,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => None,
-        Err(e) => return Err(e),
-    };
-    // A new document gets the usual mode (0666 less the umask); a replaced one keeps its own,
-    // and its temporary file stays private until that mode is applied.
-    let private = permissions.is_some();
-    let written = replace_with(path, private, check, |file| {
-        file.write_all(bytes)?;
-        if let Some(permissions) = permissions {
-            keep_permissions(file.set_permissions(permissions))?;
-        }
-        // Synchronize the prepared file before replacing the destination. Directory durability
-        // and network-filesystem/power-loss guarantees are outside this operation's contract.
-        sync_file(file)
-    });
-    written.map_err(explain)
+    let permissions = permissions(path)?;
+    replace_with(path, permissions.is_some(), check, |file| write_contents(file, bytes, permissions)).map_err(explain)
+}
+
+fn permissions(path: &Path) -> io::Result<Option<fs::Permissions>> {
+    match fs::metadata(path) {
+        Ok(meta) if meta.is_file() => Ok(Some(meta.permissions())),
+        Ok(_) => Ok(None),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+fn write_contents(file: &mut File, bytes: &[u8], permissions: Option<fs::Permissions>) -> io::Result<()> {
+    file.write_all(bytes)?;
+    if let Some(permissions) = permissions {
+        keep_permissions(file.set_permissions(permissions))?;
+    }
+    // Synchronize the prepared file before replacing the destination. Directory durability
+    // and network-filesystem/power-loss guarantees are outside this operation's contract.
+    sync_file(file)
+}
+
+/// A replacement of an existing file, prepared and flushed but still private to this save.
+pub(super) struct PreparedReplacement {
+    temp: Temporary,
+    path: PathBuf,
+}
+
+impl PreparedReplacement {
+    pub(super) fn new(path: &Path, bytes: &[u8]) -> io::Result<Self> {
+        let permissions = permissions(path)?;
+        let mut temp = Temporary::create(path, true).map_err(|e| {
+            if e.kind() == io::ErrorKind::PermissionDenied {
+                guided(e, "This folder doesn't let Lantern Word create the temporary file a safe save needs, so the existing file was left unchanged.")
+            } else {
+                explain(e)
+            }
+        })?;
+        write_contents(temp.file()?, bytes, permissions).map_err(explain)?;
+        Ok(Self { temp, path: path.to_path_buf() })
+    }
+
+    pub(super) fn commit(self) -> io::Result<fs::Metadata> {
+        self.temp.commit(&self.path).map_err(explain)
+    }
 }
 
 /// Flushes `file` to stable storage (`sync_all`). On Apple platforms that is a full flush
@@ -277,6 +304,20 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn staged_autosave_rechecks_the_original_after_preparation() {
+        let dir = Scratch::new();
+        let path = dir.target();
+        fs::write(&path, b"original").unwrap();
+        let stamp = crate::io::file_stamp(&path).unwrap();
+        let staged = crate::io::StagedSave::new(path.clone(), stamp, || Ok(b"snapshot".to_vec())).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"original");
+        fs::write(&path, b"externally changed").unwrap();
+        assert!(staged.commit().unwrap_err().contains("changed or removed by another program"));
+        assert_eq!(fs::read(&path).unwrap(), b"externally changed");
+        assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 1);
     }
 
     #[test]

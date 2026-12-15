@@ -1629,3 +1629,61 @@ fn a_click_in_a_window_that_kept_focus_runs_its_command_there() {
     assert_eq!(a.window_count(), 3);
     assert_eq!(text(&a), "Typed", "the new window shows the clicked window's document");
 }
+
+#[test]
+fn window_menu_reuses_titles_across_focus_and_invalidates_on_visible_changes() {
+    let mut app = WordApp::new(Session::new(lantern_word_doc::Document::new()), Services::default());
+    let first_window = app.windows.root;
+    let doc = app.session.document_id();
+    let first = app.window_menu();
+    assert!(Arc::ptr_eq(&first, &app.window_menu()));
+    let other_language = if first.lang == crate::i18n::Lang::EN {
+        crate::i18n::Lang::from_pref("pseudo")
+    } else {
+        crate::i18n::Lang::EN
+    };
+    assert!(!first.matches(&app.windows.list, &app.session, other_language));
+
+    let second_window = app.windows.list.open(super::Window::new(doc, None, None, false));
+    let duplicate = app.window_menu();
+    assert!(!Arc::ptr_eq(&first, &duplicate));
+    assert!(duplicate.menu.title(first_window).unwrap().ends_with(":1"));
+    assert!(duplicate.menu.title(second_window).unwrap().ends_with(":2"));
+
+    app.windows.list.focus(first_window);
+    assert!(Arc::ptr_eq(&duplicate, &app.window_menu()), "focus does not change the cached titles");
+    assert!(app.switch_windows_entries().iter().any(|(id, _, shown)| *id == first_window.get() && *shown));
+
+    app.session.doc.core.title = "Renamed".into();
+    let renamed = app.window_menu();
+    assert!(!Arc::ptr_eq(&duplicate, &renamed), "direct title changes invalidate the cache");
+    assert_eq!(renamed.menu.title(second_window), Some("Renamed:2"));
+
+    app.session.dirty = true;
+    let dirty = app.window_menu();
+    assert!(!Arc::ptr_eq(&renamed, &dirty), "dirty changes invalidate the cache");
+    assert!(dirty.menu.get(second_window).unwrap().dirty);
+
+    app.windows.list.close(second_window).unwrap();
+    let closed = app.window_menu();
+    assert!(!Arc::ptr_eq(&dirty, &closed));
+    assert_eq!(closed.menu.title(first_window), Some("Renamed"));
+}
+
+#[test]
+fn parking_documents_keeps_the_cached_window_menu() {
+    let mut app = WordApp::new(Session::new(lantern_word_doc::Document::new()), Services::default());
+    let first_doc = app.session.document_id();
+    let second_doc = app.session.add_document(lantern_word_doc::Document::new());
+    let second_window = app.windows.list.open(super::Window::new(second_doc, None, None, false));
+    let baseline = app.window_menu();
+
+    app.session.switch_document(first_doc).unwrap();
+    assert!(Arc::ptr_eq(&baseline, &app.window_menu()));
+    app.session.switch_document(second_doc).unwrap();
+    app.session.file_name = Some("Parked title".into());
+    app.session.switch_document(first_doc).unwrap();
+    let updated = app.window_menu();
+    assert!(!Arc::ptr_eq(&baseline, &updated));
+    assert_eq!(updated.menu.title(second_window), Some("Parked title"));
+}

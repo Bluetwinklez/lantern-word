@@ -25,7 +25,7 @@ use lantern::ui::runtime::env::{Label, with_env};
 use lantern::ui::runtime::inspect;
 use lantern::ui::style::{SurfaceKind, TypeRole};
 use egui::Ui;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::WordApp;
 pub(crate) use thumbs::TemplateThumbs;
@@ -227,6 +227,10 @@ fn page_body(ui: &mut Ui, app: &mut WordApp, page: &str) {
     if page != "new" {
         app.backstage_state.personal = None;
     }
+    #[cfg(not(target_arch = "wasm32"))]
+    if matches!(page, "home" | "open" | "new") && app.opening_document(app.session.document_id()) {
+        let _ = Text::new(label("Opening file…")).show(ui);
+    }
     match page {
         "home" => home::home(ui, app),
         "new" => new_page::show(ui, app),
@@ -403,17 +407,21 @@ fn matching_personal(query: &str, list: &[PersonalTemplate]) -> Vec<PersonalTemp
 /// Make a new document from the personal template at `path` and close File; a template that
 /// can't be read keeps File open so the gallery can say why.
 fn open_personal(app: &mut WordApp, path: &str) -> Result<(), String> {
-    app.run("file.newFromTemplate", json!({"path": path}))?;
-    app.ui.backstage = false;
-    app.canvas.focus_page_after_pass();
+    let result = app.run("file.newFromTemplate", json!({"path": path}))?;
+    if result.get("pending").and_then(Value::as_str) != Some("open") {
+        app.ui.backstage = false;
+        app.canvas.focus_page_after_pass();
+    }
     Ok(())
 }
 
 /// Open a file from the Recent list. A file that can't be opened (deleted, moved, unreadable)
 /// leaves File open so the list can say why, rather than closing it on a greyed-out window.
 pub(crate) fn open_recent(app: &mut WordApp, path: &str) -> Result<(), String> {
-    app.open_file(path, None)?;
-    app.ui.backstage = false;
+    let result = app.open_file(path, None)?;
+    if result.get("pending").and_then(Value::as_str) != Some("open") {
+        app.ui.backstage = false;
+    }
     Ok(())
 }
 

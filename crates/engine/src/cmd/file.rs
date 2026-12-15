@@ -7,6 +7,11 @@ use lantern_word_doc::{Block, Document, StoryRef};
 use super::{pos_json, sel_result};
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
+#[cfg(not(target_arch = "wasm32"))]
+mod autosave;
+#[cfg(not(target_arch = "wasm32"))]
+pub use autosave::{AutoSaveKey, AutoSaveSnapshot, PreparedAutoSave};
+
 /// Longest user name kept, in characters; longer names are cut, not refused.
 /// `format` of the save commands for an `.xml` file: Word 2003 XML Document (WordprocessingML 2003).
 pub const FORMAT_WORD_2003: &str = "wordml2003";
@@ -239,20 +244,73 @@ fn open(s: &mut Session, v: &Value) -> CmdResult {
         s.push_ui_request(json!({"open": "openFile"}));
         return sel_result(s);
     };
-    if p::str(v, "data").is_none()
-        && let Some(id) = s.find_open(std::path::Path::new(path))
-    {
-        s.activate(id)?;
-        return Ok(
-            json!({"path": s.path, "paragraphs": s.doc.paragraph_count(), "words": s.doc.word_count(), "encrypted": s.password.is_some(), "alreadyOpen": true, "id": id}),
-        );
+    if let Some(result) = activate_open_file(s, path, v) {
+        return result;
     }
-    let password = p::str(v, "password");
-    // How the file looks before it is read (none for bytes passed in): one another program
-    // replaces while it is being read then no longer matches, and AutoSave leaves it (#7069).
-    let disk_stamp = if p::str(v, "data").is_none() { crate::io::file_stamp(std::path::Path::new(path)) } else { None };
-    // An empty file opens as a new blank document that saves back to it (#1384).
-    let (doc, encrypted) = read_document(s, path, v)?;
+    let input = prepare_open(path, v, &s.region(), false)?;
+    finish_open(s, path, v, input)
+}
+
+fn activate_open_file(s: &mut Session, path: &str, v: &Value) -> Option<CmdResult> {
+    if p::str(v, "data").is_some() {
+        return None;
+    }
+    let id = s.find_open(std::path::Path::new(path))?;
+    Some(s.activate(id).map(|()| {
+        json!({"path": s.path, "paragraphs": s.doc.paragraph_count(), "words": s.doc.word_count(),
+            "encrypted": s.password.is_some(), "alreadyOpen": true, "id": id})
+    }))
+}
+
+/// The read stage of Open or New from Template. Owns the parsed document and the file metadata
+/// observed by the reader. The session's Normal template and window state are applied at commit.
+pub struct PreparedOpen {
+    doc: Option<Document>,
+    encrypted: bool,
+    disk_stamp: Option<crate::io::FileStamp>,
+    markdown: super::md_source::FileText,
+    counts: Option<(usize, usize)>,
+    fonts: Vec<(Vec<u8>, String)>,
+}
+
+/// Read and parse the file on the calling thread, without touching the editing session.
+pub fn prepare_open(path: &str, v: &Value, region: &lantern_word_geom::Region, template: bool) -> Result<PreparedOpen, CmdError> {
+    // A file replaced during the read must fail the subsequent conditional AutoSave.
+    let disk_stamp = if !template && p::str(v, "data").is_none() { crate::io::file_stamp(std::path::Path::new(path)) } else { None };
+    let (doc, encrypted) = read_document(path, v, region)?;
+    let markdown = if !template && super::md_source::is_markdown_file(std::path::Path::new(path)) {
+        markdown_file_text(path, v)
+    } else {
+        super::md_source::FileText::default()
+    };
+    let counts = if template || uses_normal_formatting(path) {
+        None
+    } else {
+        doc.as_ref().map(|doc| (doc.paragraph_count(), doc.word_count()))
+    };
+    let fonts = if p::str(v, "data").is_some() || !crate::io::is_html_path(path) {
+        doc.as_ref().map(crate::io::decode_embedded_fonts).unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    Ok(PreparedOpen { doc, encrypted, disk_stamp, markdown, counts, fonts })
+}
+
+pub(crate) fn apply_prepared_open(s: &mut Session, id: &str, v: &Value, input: Result<PreparedOpen, CmdError>) -> CmdResult {
+    let path = p::req_str(v, "path")?;
+    if id == "file.newFromTemplate" {
+        return finish_template(s, path, v, input?);
+    }
+    if let Some(result) = activate_open_file(s, path, v) {
+        return result;
+    }
+    finish_open(s, path, v, input?)
+}
+
+fn finish_open(s: &mut Session, path: &str, v: &Value, input: PreparedOpen) -> CmdResult {
+    let PreparedOpen { doc, encrypted, disk_stamp, markdown, counts, fonts } = input;
+    crate::io::register_embedded_fonts(fonts);
+    let doc = format_open_document(s, path, doc);
     match s.used_because() {
         None => s.set_document(doc),
         Some(why) => {
@@ -265,17 +323,13 @@ fn open(s: &mut Session, v: &Value) -> CmdResult {
     }
     s.path = Some(path.into());
     s.disk_stamp = disk_stamp;
-    // A Markdown file's own text, for the view to show and Save to write back as it is.
-    if super::md_source::is_markdown_file(std::path::Path::new(path)) {
-        s.md_file = markdown_file_text(path, v);
-    }
+    s.md_file = markdown;
     // Like Word, a document opened with a password is saved with it again.
     if encrypted {
-        s.password = password.map(crate::io::Password::new);
+        s.password = p::str(v, "password").map(crate::io::Password::new);
     }
-    Ok(
-        json!({"path": path, "paragraphs": s.doc.paragraph_count(), "words": s.doc.word_count(), "encrypted": encrypted, "alreadyOpen": false, "id": s.document_id()}),
-    )
+    let (paragraphs, words) = counts.unwrap_or_else(|| (s.doc.paragraph_count(), s.doc.word_count()));
+    Ok(json!({"path": path, "paragraphs": paragraphs, "words": words, "encrypted": encrypted, "alreadyOpen": false, "id": s.document_id()}))
 }
 
 /// A Markdown file's own text as `file.open` finds it: the bytes the caller hands over (base64 in
@@ -305,26 +359,33 @@ fn markdown_file_text(path: &str, v: &Value) -> super::md_source::FileText {
 /// `file.newFromTemplate` read. An empty file (File Explorer's New › Microsoft Word Document makes
 /// one) is a new blank document (#1384). Plain text and Markdown carry no language, so they are
 /// in the editing language.
-fn read_document(s: &mut Session, path: &str, v: &Value) -> Result<(Document, bool), CmdError> {
+fn read_document(path: &str, v: &Value, region: &lantern_word_geom::Region) -> Result<(Option<Document>, bool), CmdError> {
     let password = p::str(v, "password");
-    let (mut doc, encrypted) = if let Some(data) = p::str(v, "data") {
+    let parsed = if let Some(data) = p::str(v, "data") {
         let bytes = super::insert::base64_decode(data).ok_or_else(|| CmdError::Params("bad base64".into()))?;
         if bytes.is_empty() {
-            (s.normal_document(), false)
-        } else {
-            crate::io::open_bytes_in(path, &bytes, password, &s.region()).map_err(CmdError::Failed)?
+            return Ok((None, false));
         }
+        crate::io::read_open_bytes(path, &bytes, password, region)
     } else if crate::io::is_empty_file(std::path::Path::new(path)) {
-        (s.normal_document(), false)
+        return Ok((None, false));
     } else {
-        crate::io::open_path_in(std::path::Path::new(path), password, &s.region()).map_err(CmdError::Failed)?
+        crate::io::read_open_path(std::path::Path::new(path), password, region)
     };
+    parsed.map(|(doc, encrypted)| (Some(doc), encrypted)).map_err(CmdError::Failed)
+}
+
+fn uses_normal_formatting(path: &str) -> bool {
     let ext = std::path::Path::new(path).extension().and_then(std::ffi::OsStr::to_str).unwrap_or("").to_ascii_lowercase();
-    // They also take the Normal template's formatting (#4237).
-    if matches!(ext.as_str(), "txt" | "text" | "md" | "markdown") {
+    matches!(ext.as_str(), "txt" | "text" | "md" | "markdown")
+}
+
+fn format_open_document(s: &mut Session, path: &str, doc: Option<Document>) -> Document {
+    let mut doc = doc.unwrap_or_else(|| s.normal_document());
+    if uses_normal_formatting(path) {
         s.apply_normal_to_import(&mut doc);
     }
-    Ok((doc, encrypted))
+    doc
 }
 
 /// File › New from a template (#2852): a new, untitled document with the template's content,
@@ -335,7 +396,13 @@ fn read_document(s: &mut Session, path: &str, v: &Value) -> Result<(Document, bo
 /// saving it asks where to write, and a protected template's password doesn't come along.
 pub(crate) fn new_from_template(s: &mut Session, v: &Value) -> CmdResult {
     let path = p::req_str(v, "path")?;
-    let (mut doc, _) = read_document(s, path, v)?;
+    let input = prepare_open(path, v, &s.region(), true)?;
+    finish_template(s, path, v, input)
+}
+
+fn finish_template(s: &mut Session, path: &str, v: &Value, input: PreparedOpen) -> CmdResult {
+    crate::io::register_embedded_fonts(input.fonts);
+    let mut doc = format_open_document(s, path, input.doc);
     doc.settings.attached_template = Some(path.to_string());
     // A new document: not created when the template was. Saving stamps its creation date.
     doc.core.created.clear();
@@ -563,7 +630,11 @@ fn check_strict_output(strict: bool, path: &str) -> Result<(), CmdError> {
 /// formats [`crate::io::can_encrypt`] names keep it, so any other is refused, writing nothing, as a
 /// `password` given to that save is, instead of putting the document on disk in the clear.
 pub fn check_keeps_password(s: &Session, name: &str) -> Result<(), String> {
-    if s.password.is_some() && !crate::io::can_encrypt(name) {
+    check_output_password(s.password.as_ref(), name)
+}
+
+fn check_output_password(password: Option<&crate::io::Password>, name: &str) -> Result<(), String> {
+    if password.is_some() && !crate::io::can_encrypt(name) {
         return Err(format!(
             "{name} can't keep the document's password: only Word documents (.docx, .docm, .dotx, .dotm) and OpenDocument text files (.odt, .ott) can be saved with one. Remove the password (Encrypt with Password) or export a copy"
         ));

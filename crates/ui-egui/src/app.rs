@@ -14,6 +14,10 @@ use lantern::ui::runtime::frame::{FrameInput, FrameOutput};
 use lantern::ui::runtime::windows::WindowHost;
 
 pub(crate) mod command_board;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod background_autosave;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod background_open;
 mod commands;
 mod control;
 mod files;
@@ -143,6 +147,10 @@ impl WordApp {
             autosave_choice: None,
             read_from: None,
             saves_in_flight: Vec::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            background_open: Default::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            background_autosave: Default::default(),
             file_panel_queue: None,
             fallback_chooser: false,
             font_generation: lantern_word_fonts::FontDb::global().generation(),
@@ -378,6 +386,11 @@ impl WordApp {
             self.applied_editing = Some((lang, editing));
         }
         self.settle_saves();
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.poll_background_open(ctx);
+            self.prune_autosaves();
+        }
         let native = self.windows.native();
         if native {
             self.printing.poll(ctx);
@@ -408,7 +421,11 @@ impl WordApp {
             self.ui.backstage = false;
             self.sync_document();
         }
-        if !self.recovery_seen && self.session.recovery_ready() {
+        #[cfg(not(target_arch = "wasm32"))]
+        let opening = self.open_jobs_pending();
+        #[cfg(target_arch = "wasm32")]
+        let opening = false;
+        if !opening && !self.recovery_seen && self.session.recovery_ready() {
             self.recovery_seen = true;
             if !self.session.recovery_documents().is_empty() && !self.session.dirty {
                 self.ui.backstage = true;

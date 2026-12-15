@@ -1030,6 +1030,11 @@ fn main() -> eframe::Result {
         if files.is_empty() && other_files.is_empty() && !sample && control.port.is_none() {
             app.start_screen();
         }
+        // The non-Unicode open path restores the original OS path after its command returns.
+        // Keep mixed command-line batches in order until those opens can use the same queue.
+        if other_files.is_empty() {
+            app.enable_background_files();
+        }
         // A Word template named here starts a new document based on it (#3433).
         for f in files {
             if let Err(e) = app.open_from_platform(&f, None) {
@@ -1039,6 +1044,7 @@ fn main() -> eframe::Result {
         for f in other_files {
             open_non_unicode(&mut app, &f);
         }
+        app.enable_background_files();
         // The personal agent files, the session record and the control token all live in the
         // profile; the app's own services are built with the nightly rule in mind.
         if let Some(warning) = &session_health_warning {

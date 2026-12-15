@@ -248,12 +248,16 @@ pub fn is_word_template(path: &str) -> bool {
 /// The name an open document goes by in the window: the engine's title, with an untitled
 /// document's `Document2` in the interface language.
 pub fn display_title(d: &DocInfo) -> String {
+    display_title_text(&d.title, d.path.is_some())
+}
+
+pub(crate) fn display_title_text(english: &str, has_path: bool) -> String {
     // NUL cannot go into an X11 window title (C string); a title of only NUL reads as untitled (#3634).
-    let title: String = d.title.chars().filter(|&c| c != '\0').collect();
-    if title.is_empty() && !d.title.is_empty() {
+    let title: String = english.chars().filter(|&c| c != '\0').collect();
+    if title.is_empty() && !english.is_empty() {
         return tl!("Document1").into();
     }
-    if d.path.is_none() {
+    if !has_path {
         return untitled_title(&title).unwrap_or(title);
     }
     title

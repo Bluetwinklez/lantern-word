@@ -4,6 +4,7 @@ use super::ime_state::ImeCaretState;
 use super::snapshot_types::RunSnapshot;
 use super::{CharProps, CmdError, Document, Fragment, ImeEditOutcome, Pos, Session, StoryRef, Value, document_id_mark};
 use crate::CommandSpec;
+use crate::cmd::file::PreparedOpen;
 
 struct SuccessContext<'a> {
     id: &'a str,
@@ -76,6 +77,21 @@ impl Session {
     /// control channel). Mutating commands are undoable; a failed command leaves the document as
     /// it was; a panic inside a command becomes an error.
     pub fn run(&mut self, id: &str, params: &Value) -> Result<Value, CmdError> {
+        self.run_with_open(id, params, None)
+    }
+
+    /// Dispatch a prepared Open through the normal command transaction on the session's thread.
+    pub fn run_prepared_open(
+        &mut self,
+        template: bool,
+        params: &Value,
+        input: Result<PreparedOpen, CmdError>,
+    ) -> Result<Value, CmdError> {
+        let id = if template { "file.newFromTemplate" } else { "file.open" };
+        self.run_with_open(id, params, Some(input))
+    }
+
+    fn run_with_open(&mut self, id: &str, params: &Value, input: Option<Result<PreparedOpen, CmdError>>) -> Result<Value, CmdError> {
         if self.md_source.is_some()
             && let Some(mutates) = self.registry.get(id).map(|spec| spec.mutates)
         {
@@ -92,7 +108,7 @@ impl Session {
         let document_before = self.document_id;
         let waiting_before = (self.pending.clone(), self.pending_at.clone());
         let sel_before = self.sel.clone();
-        let result = self.run_command(id, params);
+        let result = self.run_command(id, params, input);
         // A command that moves the selection (a caret or select command, Next Comment, Find…)
         // ends the change Next / Previous Change selected, unless it is that navigation or the
         // Accept or Reject that follows it, which set or end it themselves.
@@ -114,7 +130,9 @@ impl Session {
 
     /// Dispatches `id` through the command registry with transactional rollback on failure,
     /// tracking history, undo checkpoints, and IME outcomes.
-    fn run_command(&mut self, id: &str, params: &Value) -> Result<Value, CmdError> {
+    fn run_command(
+        &mut self, id: &str, params: &Value, input: Option<Result<PreparedOpen, CmdError>>,
+    ) -> Result<Value, CmdError> {
         // The document the command starts in, and the first id a document it opens can have.
         let home = self.document_id;
         let mark = document_id_mark();
@@ -242,7 +260,13 @@ impl Session {
         self.run_depth = self.run_depth.saturating_add(1);
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match crate::cmd::canvas::member_command(self, id, params) {
             Some(r) => r,
-            None => crate::cmd::column::dispatch(self, id, mutates, run, params),
+            None => {
+                let mut input = input;
+                crate::cmd::column::dispatch(self, id, mutates, |session, params| match input.take() {
+                    Some(input) => crate::cmd::file::apply_prepared_open(session, id, params, input),
+                    None => run(session, params),
+                }, params)
+            }
         }));
         self.run_depth = self.run_depth.saturating_sub(1);
         let mut result = match result {

@@ -28,6 +28,10 @@
 //! document's windows leaves the document open and asks nothing; closing its last window closes
 //! it.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::sync::Arc;
+
 use lantern::ui::contract::{BodyCx, Props as _, ShowContainer as _, SizeLimits};
 // PLAN: assumed `lantern::ui::runtime::env::WindowKey` is the facade path of ui-contract's `runtime/env/shell.rs` `WindowKey`.
 use lantern::ui::runtime::env::WindowKey;
@@ -38,7 +42,7 @@ use lantern::ui::style::StyleCx;
 use lantern::window::{Document, WindowId, WindowList, WindowMenu};
 use egui::ViewportId;
 use serde_json::{Value, json};
-use lantern_word_engine::WindowView;
+use lantern_word_engine::{DocumentTitle, WindowView};
 use lantern_word_engine::cmd::view::OtherWindow;
 
 use crate::{WordApp, documents, window_geometry::MIN_SIZE, window_ui::WindowUi};
@@ -99,12 +103,55 @@ impl Window {
     }
 }
 
+struct WindowMenuCache {
+    lang: crate::i18n::Lang,
+    membership: Vec<(WindowId, u64)>,
+    documents: HashMap<u64, (DocumentTitle<'static>, bool)>,
+    indices: HashMap<WindowId, usize>,
+    menu: WindowMenu,
+    labels: Vec<String>,
+}
+
+impl WindowMenuCache {
+    fn matches(&self, windows: &WindowList<Window>, session: &lantern_word_engine::Session, lang: crate::i18n::Lang) -> bool {
+        if self.lang != lang || !self.membership.iter().copied().eq(windows.iter().map(|(id, w)| (id, w.doc))) {
+            return false;
+        }
+        let mut count = 0;
+        for (id, title, dirty) in session.document_titles() {
+            if !self.documents.get(&id).is_some_and(|(old, was_dirty)| *was_dirty == dirty && *old == title) {
+                return false;
+            }
+            count += 1;
+        }
+        count == self.documents.len()
+    }
+
+    fn new(windows: &WindowList<Window>, session: &lantern_word_engine::Session, lang: crate::i18n::Lang) -> Self {
+        let membership = windows.iter().map(|(id, w)| (id, w.doc)).collect();
+        let documents: HashMap<_, _> = session.document_titles().map(|(id, title, dirty)| (id, (title.into_owned(), dirty))).collect();
+        // The cache uses the menu's title and dirty data. The selection mark is derived from
+        // the shown window when returning entries, so focus alone never rebuilds the menu.
+        let menu = WindowMenu::new(windows, |_, w| {
+            let (name, dirty) = documents.get(&w.doc).map_or_else(
+                || (String::new(), false),
+                |(source, dirty)| (documents::display_title_text(&source.english(), matches!(source, DocumentTitle::File(_))), *dirty),
+            );
+            Document { key: w.doc, name, dirty }
+        });
+        let indices = menu.entries().iter().enumerate().map(|(index, entry)| (entry.id, index)).collect();
+        let labels = menu.entries().iter().map(|e| format!("{}{}", e.title, if e.dirty { " •" } else { "" })).collect();
+        Self { lang, membership, documents, indices, menu, labels }
+    }
+}
+
 /// The app's windows. See the module documentation.
 pub struct Windows {
     /// Separate native windows (desktop). Off, one window shows every document in turn (web).
     native: bool,
     /// Every window, in opening and focus order.
     list: WindowList<Window>,
+    menu: RefCell<Option<Arc<WindowMenuCache>>>,
     /// The entry the root OS window shows.
     root: WindowId,
     /// The window whose state is in [`WordApp`]'s fields.
@@ -131,6 +178,7 @@ impl Windows {
         Windows {
             native: cfg!(not(target_arch = "wasm32")),
             list,
+            menu: RefCell::new(None),
             root: id,
             shown: id,
             arranged: arrange::State::default(),
@@ -515,12 +563,17 @@ impl WordApp {
 
     /// View › Window › Switch Windows' entries and the window titles, built from the windows as
     /// they are now.
-    fn window_menu(&self) -> WindowMenu {
-        let docs = self.session.documents();
-        WindowMenu::new(&self.windows.list, |_, w| match docs.iter().find(|d| d.id == w.doc) {
-            Some(d) => Document { key: w.doc, name: documents::display_title(d), dirty: d.dirty },
-            None => Document { key: w.doc, name: String::new(), dirty: false },
-        })
+    fn window_menu(&self) -> Arc<WindowMenuCache> {
+        let lang = crate::i18n::current();
+        let mut cache = self.windows.menu.borrow_mut();
+        if let Some(menu) = cache.as_ref()
+            && menu.matches(&self.windows.list, &self.session, lang)
+        {
+            return Arc::clone(menu);
+        }
+        let menu = Arc::new(WindowMenuCache::new(&self.windows.list, &self.session, lang));
+        *cache = Some(Arc::clone(&menu));
+        menu
     }
 
     /// View › Window › Switch Windows with native windows: every window by its title (two
@@ -529,7 +582,8 @@ impl WordApp {
     /// ([`WordApp::show_window`]).
     pub(crate) fn switch_windows_entries(&self) -> Vec<(u64, String, bool)> {
         let shown = self.windows.shown;
-        self.window_menu().entries().iter().map(|e| (e.id.get(), format!("{}{}", e.title, if e.dirty { " •" } else { "" }), e.id == shown)).collect()
+        let cache = self.window_menu();
+        cache.menu.entries().iter().zip(&cache.labels).map(|(e, label)| (e.id.get(), label.clone(), e.id == shown)).collect()
     }
 
     /// Bring window `key` to the front and make it the active one, with its document.
@@ -544,13 +598,17 @@ impl WordApp {
         if !self.has_document() {
             return crate::os_window::name_for(crate::os_window::identity()).to_string();
         }
-        let name = self.window_menu().title(self.windows.shown).map(str::to_string).unwrap_or_else(|| self.title_stem());
-        title(&name, self.session.dirty)
+        let cache = self.window_menu();
+        let name = cache.indices.get(&self.windows.shown).map(|&i| cache.menu.entries()[i].title.as_str());
+        match name {
+            Some(name) => title(name, self.session.dirty),
+            None => title(&self.title_stem(), self.session.dirty),
+        }
     }
 
     /// The title of window `id` as `menu` gives it; `Lantern Word` for a window with no document.
-    fn title_in(menu: &WindowMenu, id: WindowId) -> String {
-        match menu.get(id).filter(|e| !e.title.is_empty()) {
+    fn title_in(cache: &WindowMenuCache, id: WindowId) -> String {
+        match cache.indices.get(&id).map(|&i| &cache.menu.entries()[i]).filter(|e| !e.title.is_empty()) {
             Some(e) => title(&e.title, e.dirty),
             None => crate::os_window::name_for(crate::os_window::identity()).to_string(),
         }
@@ -662,12 +720,15 @@ impl WordApp {
             self.enter_window(active);
             self.session.windows.current = Some(active);
             if self.session.windows.available {
-                self.session.windows.others = self
-                    .switch_windows_entries()
-                    .into_iter()
-                    .filter(|(k, ..)| *k != active)
-                    .map(|(id, title, _)| OtherWindow { id, title })
-                    .collect();
+                let cache = self.window_menu();
+                let others = || {
+                    cache.menu.entries().iter().zip(&cache.labels).filter(|(e, _)| e.id.get() != active)
+                };
+                if !others().map(|(e, label)| (e.id.get(), label.as_str())).eq(
+                    self.session.windows.others.iter().map(|other| (other.id, other.title.as_str())),
+                ) {
+                    self.session.windows.others = others().map(|(e, title)| OtherWindow { id: e.id.get(), title: title.clone() }).collect();
+                }
             }
         }
     }

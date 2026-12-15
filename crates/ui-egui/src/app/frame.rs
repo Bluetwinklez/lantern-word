@@ -42,8 +42,20 @@ impl WordApp {
 
     /// The message the status bar shows now, until its time is up.
     pub(crate) fn status_message(&self) -> Option<StatusMessage> {
-        let s = self.status.as_ref().filter(|s| monotonic_ms() < s.until)?;
-        Some(StatusMessage::new(s.text.clone()).tone(s.tone))
+        if let Some(s) = self.status.as_ref().filter(|s| monotonic_ms() < s.until) {
+            return Some(StatusMessage::new(s.text.clone()).tone(s.tone));
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let document = self.session.document_id();
+            if self.opening_document(document) {
+                return Some(StatusMessage::new(tl!("Opening file…").to_string()));
+            }
+            if self.autosave_pending(document) {
+                return Some(StatusMessage::new(tl!("AutoSaving…").to_string()));
+            }
+        }
+        None
     }
 
     /// Document title for the title bar (and the suggested file name). An untitled document is
