@@ -1,5 +1,6 @@
 // Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE.
-//! The caret glides on edits and blinks at rest.
+//! The caret moves and blinks the way Word's does on Windows, instead of jumping and switching
+//! on and off.
 //!
 //! Measured from Word for Windows (version 16.0.20326, at 100% zoom on a 144 Hz display) as a
 //! user sees it: a synthetic document, Word's window captured frame by frame while keys, typing
@@ -12,8 +13,9 @@
 //! - **A click moves the caret:** it glides the same way, so the eye follows it to the new place
 //!   (our choice; Word draws it at once).
 //! - **A command from a script or the control channel:** no glide, no fade.
-//! - **The blink is discrete:** at rest the caret switches at each half-second boundary.
-//!   A move by a key or a click fades it in from its current opacity while it glides.
+//! - **The blink is a fade:** each time the caret turns on or off it takes [`GLIDE_SECS`] to get
+//!   there. A move by a key or a click turns it on the same way, from however visible it was, so
+//!   a caret that was off fades in while it glides.
 //!
 //! What never glides: a caret that moved because the view changed (zoom, a resized window,
 //! scrolling, another document), one that wasn't drawn the frame before (a selection, the canvas
@@ -27,17 +29,16 @@
 //! scrolling under a moving caret doesn't bend its path.
 
 use std::hash::{Hash, Hasher};
-use std::time::Duration;
 
 use lantern::behavior::motion::MotionMode;
 use egui::{Pos2, Rect};
 
 use crate::WordApp;
 
-/// How long a glide and its fade-in take (seconds).
+/// How long a glide, and each fade of the blink, takes (seconds).
 pub const GLIDE_SECS: f64 = 0.10;
 /// The caret is on for this long, then off for this long (seconds).
-const BLINK_SECS: f64 = 0.5;
+pub const BLINK_SECS: f64 = 0.53;
 
 /// Moves shorter than this (screen points) aren't worth a glide.
 const MIN_MOVE: f32 = 0.5;
@@ -155,7 +156,7 @@ impl Default for CaretGlide {
 }
 
 impl CaretGlide {
-    /// A caret whose glides and fades take `secs` seconds (0 or less: immediate movement).
+    /// A caret whose glides and fades take `secs` seconds (0 or less: it jumps and blinks hard).
     pub fn with_secs(secs: f64) -> Self {
         let secs = if secs.is_finite() { secs.max(0.0) } else { GLIDE_SECS };
         CaretGlide {
@@ -172,6 +173,11 @@ impl CaretGlide {
             frame_nr: 0,
             restarted: 0.0,
         }
+    }
+
+    /// How long a glide and each fade of the blink take, in seconds.
+    pub fn secs(&self) -> f64 {
+        self.secs
     }
 
     /// Advance to this frame; returns where and how strongly to draw the caret (content space).
@@ -197,7 +203,8 @@ impl CaretGlide {
             // Animations off: in place, and on or off.
             self.glide = None;
             self.fade = None;
-            return self.draw(f.target, f.target, blink(f.since_blink));
+            let opacity = if blink(f.since_blink, 0.0) > 0.5 { 1.0 } else { 0.0 };
+            return self.draw(f.target, f.target, opacity);
         }
         if !same_view {
             self.glide = None;
@@ -250,7 +257,7 @@ impl CaretGlide {
             },
             // A gliding caret stays lit; a resting one blinks.
             None if self.glide.is_some() => 1.0,
-            None => blink(f.since_blink),
+            None => blink(f.since_blink, self.secs),
         };
         self.draw(f.target, bar, opacity)
     }
@@ -319,17 +326,22 @@ pub fn ease(s: f32) -> f32 {
     3.0 * s.powf(2.0 / 3.0) - 2.0 * s
 }
 
-/// A resting caret's opacity `since` seconds after the blink restarted.
-pub(crate) fn blink(since: f64) -> f32 {
-    if !since.is_finite() || since < BLINK_SECS || since % (2.0 * BLINK_SECS) < BLINK_SECS {
+/// A resting caret's opacity `since` seconds after its blink was restarted: on for
+/// [`BLINK_SECS`], off for as long, and so on, taking `fade` seconds over each change (the first
+/// turn-on isn't faded here: the move that restarted the blink does that).
+pub fn blink(since: f64, fade: f64) -> f32 {
+    if !since.is_finite() || since < BLINK_SECS {
         return 1.0;
     }
-    0.0
+    let phase = since % (2.0 * BLINK_SECS);
+    let (into, turning_on) = if phase < BLINK_SECS { (phase, true) } else { (phase - BLINK_SECS, false) };
+    let done = if fade > 0.0 { (into / fade).clamp(0.0, 1.0) as f32 } else { 1.0 };
+    if turning_on { done } else { 1.0 - done }
 }
 
-/// A resting caret needs one repaint at its next visibility change.
-pub(crate) fn blink_delay(since: f64) -> Option<Duration> {
-    since.is_finite().then(|| Duration::from_secs_f64((BLINK_SECS - since.max(0.0) % BLINK_SECS).max(0.001)))
+/// The blink is part-way through a fade: keep repainting.
+pub(crate) fn blink_fading(since: f64, fade: f64) -> bool {
+    since.is_finite() && since >= BLINK_SECS && (since % BLINK_SECS) < fade
 }
 
 fn lerp(a: Bar, b: Bar, t: f32) -> Bar {

@@ -19,7 +19,7 @@ use lantern_word_layout::DocLayout;
 use super::cursor::{caret_color_at, preedit_cursor_chars};
 use super::story::dims_body;
 use super::{WordApp, preview_sel};
-use crate::caret_glide::{Bar, Look, LookRequest, blink, blink_delay, look};
+use crate::caret_glide::{Bar, Look, LookRequest, animates, blink_fading, look};
 
 /// Where the caret stands on screen in this pass's placement, and what the painters need of it.
 struct Placement {
@@ -158,8 +158,7 @@ pub(crate) fn paint_caret(app: &mut WordApp, ui: &mut Ui, pass: &ToolPass, body:
     let content_origin = body.view.to_screen(Point::ZERO);
     let now = lantern::ui::runtime::pointer::frame(&ctx).time;
     let since_ms = app.canvas.glide.since_restart_ms(lantern::platform::clock::monotonic_ms());
-    let since_blink = since_ms / 1000.0;
-    let on = blink(since_blink) > 0.0;
+    let on = ((since_ms / 530.0) as u64).is_multiple_of(2);
     let dim_body = dims_body(app, &doc);
     let frame_nr = ctx.cumulative_frame_nr();
     let keys = !pass.editor_input.is_empty();
@@ -214,8 +213,10 @@ pub(crate) fn paint_caret(app: &mut WordApp, ui: &mut Ui, pass: &ToolPass, body:
         }
         if look.moving {
             ctx.request_repaint();
-        } else if shown && let Some(delay) = blink_delay(since_blink) {
-            ctx.request_repaint_after(delay);
+        } else if shown && animates(app, motion) && blink_fading(since_ms / 1000.0, app.canvas.glide.secs()) {
+            ctx.request_repaint_after(std::time::Duration::from_millis(16));
+        } else if shown {
+            ctx.request_repaint_after(std::time::Duration::from_millis(530 - (since_ms as u64 % 530)));
         }
     }
     let mut report = report_rect(pl.bar);

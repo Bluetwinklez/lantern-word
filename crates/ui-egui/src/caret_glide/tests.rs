@@ -172,22 +172,26 @@ fn clicks_glide_and_scripts_do_not() {
     assert!(r.glide.is_gliding());
 }
 
+/// Word: the blink is a fade, and a move turns the caret on from however visible it was.
 #[test]
-fn resting_caret_schedules_only_its_next_blink() {
-    for (since, opacity, delay_ms) in [(0.0, 1.0, 500), (0.49, 1.0, 10), (0.5, 0.0, 500), (0.6, 0.0, 400), (1.0, 1.0, 500)] {
-        assert_eq!(blink(since), opacity);
-        assert_eq!(blink_delay(since), Some(Duration::from_millis(delay_ms)));
-    }
-    assert_eq!(blink(f64::NAN), 1.0);
-    assert_eq!(blink(-5.0), 1.0);
-    assert_eq!(blink_delay(f64::INFINITY), None);
-}
+fn the_blink_fades_and_a_move_turns_the_caret_on() {
+    // On for 0.53 s, a 0.1 s fade out, off, a 0.1 s fade in.
+    assert_eq!((blink(0.0, 0.1), blink(0.3, 0.1), blink(0.529, 0.1)), (1.0, 1.0, 1.0));
+    assert!((blink(0.58, 0.1) - 0.5).abs() < 0.01);
+    assert_eq!((blink(0.64, 0.1), blink(1.0, 0.1)), (0.0, 0.0));
+    assert!((blink(1.06 + 0.025, 0.1) - 0.25).abs() < 0.01);
+    assert_eq!(blink(1.3, 0.1), 1.0);
+    assert!((blink(1.59 + 0.075, 0.1) - 0.25).abs() < 0.01);
+    assert!(blink_fading(0.55, 0.1) && blink_fading(1.1, 0.1) && !blink_fading(0.3, 0.1) && !blink_fading(0.8, 0.1) && !blink_fading(0.05, 0.1));
+    // With no fade it is the plain on-and-off blink.
+    assert_eq!((blink(0.52, 0.0), blink(0.54, 0.0), blink(1.05, 0.0), blink(1.07, 0.0)), (1.0, 0.0, 0.0, 1.0));
+    assert_eq!((blink(f64::NAN, 0.1), blink(-5.0, 0.1), blink(f64::INFINITY, 0.1)), (1.0, 1.0, 1.0));
 
-#[test]
-fn a_move_still_fades_the_caret_in() {
+    // At rest the caret fades out and back in.
     let mut r = Rig::new(bar(100.0, 100.0));
     assert_eq!(r.rest(0.4).opacity, 1.0);
-    assert_eq!(r.rest(0.18), Look { bar: bar(100.0, 100.0), opacity: 0.0, moving: false });
+    let fading = r.rest(0.18).opacity;
+    assert!(fading > 0.2 && fading < 0.8, "half-way through the fade out: {fading}");
     assert_eq!(r.rest(0.2).opacity, 0.0);
     // A key while it is off: it fades in over the glide, evenly.
     r.key_to(bar(200.0, 100.0));
@@ -213,8 +217,13 @@ fn a_move_still_fades_the_caret_in() {
     assert_eq!(r.glide.opacity(), 0.0);
     r.script_to(bar(10.0, 10.0));
     assert_eq!(r.step(DT), Look { bar: bar(10.0, 10.0), opacity: 1.0, moving: false });
+    // A key while it is half faded: on from there.
     r.rest(0.56);
-    assert_eq!(r.rest(0.5).opacity, 1.0, "the idle caret switches back on once");
+    let half = r.glide.opacity();
+    assert!(half > 0.1 && half < 0.9, "{half}");
+    r.key_to(bar(60.0, 10.0));
+    assert!((r.step(DT).opacity - half).abs() < 1e-6);
+    assert!(r.step(DT).opacity > half);
 }
 
 #[test]
