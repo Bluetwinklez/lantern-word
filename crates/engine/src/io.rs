@@ -57,6 +57,8 @@ pub fn is_word_package(ext: &str) -> bool {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ExportOptions {
     pub pdf_a: Option<lantern_word_pdf::PdfAProfile>,
+    /// An accessible PDF/UA-1 copy (`pdfUA: true` on the save and export commands); a .pdf only.
+    pub pdf_ua: bool,
     /// Print Markup: PDFs show tracked changes marked up and, with `comments`, each page scaled
     /// down beside a markup area with the comments in balloons (page images get the area too);
     /// HTML, Markdown and text copies end with the comments.
@@ -463,6 +465,9 @@ pub fn save_bytes_opts(name: &str, doc: &Document, opts: &ExportOptions) -> Resu
     let ext = ext_of(name);
     if opts.pdf_a.is_some() && ext != "pdf" {
         return Err("PDF/A requires a .pdf output".into());
+    }
+    if opts.pdf_ua && ext != "pdf" {
+        return Err("PDF/UA requires a .pdf output".into());
     }
     match ext.as_str() {
         // List paragraphs get their label and a tab, as in Word's plain-text save.

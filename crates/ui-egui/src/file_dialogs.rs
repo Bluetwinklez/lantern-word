@@ -472,7 +472,7 @@ impl WordApp {
                 };
                 let r = if ext == "png" {
                     self.run("file.exportPng", json!({"path": path}))
-                } else if matches!(ext.as_str(), "pdfa-1b" | "pdfa-2b" | "epub") {
+                } else if matches!(ext.as_str(), "pdfa-1b" | "pdfa-2b" | "pdfua" | "epub") {
                     let named = crate::print_page::export_name(&path, &ext);
                     if named != path {
                         path = named;
@@ -484,6 +484,9 @@ impl WordApp {
                     let mut params = json!({"path": path, "copy": true});
                     if let Some(profile) = ext.strip_prefix("pdfa-") {
                         params["pdfA"] = json!(profile);
+                    }
+                    if ext == "pdfua" {
+                        params["pdfUA"] = json!(true);
                     }
                     self.run("file.saveAs", params)
                 } else if ext == "xml" || ext == crate::print_page::EXPORT_WORD_2003 {

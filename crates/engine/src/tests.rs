@@ -18010,3 +18010,26 @@ fn archival_pdf_rejects_wrong_output_and_encryption_before_writing() {
     assert!(session.run("file.exportPdf", &json!({"path": "unused.pdf", "pdfA": "3b"})).is_err());
     assert!(session.run("file.exportPdf", &json!({"path": "unused.pdf", "pdfA": "2b", "password": "test"})).is_err());
 }
+
+/// SHARED-3: `pdfUA` is a bool for a .pdf output and combines with PDF/A-2b only, all checked
+/// before anything is written; an accessible copy is identified as PDF/UA-1.
+#[test]
+fn accessible_pdf_option_is_checked_before_writing_and_identified() {
+    let doc = lantern_word_doc::Document::from_text("Accessible text");
+    let opts = crate::io::ExportOptions { pdf_ua: true, ..Default::default() };
+    assert_eq!(crate::io::save_bytes_opts("accessible.docx", &doc, &opts).unwrap_err(), "PDF/UA requires a .pdf output");
+    let bytes = crate::io::save_bytes_opts("accessible.pdf", &doc, &opts).unwrap();
+    assert!(String::from_utf8_lossy(&bytes).contains("<pdfuaid:part>1</pdfuaid:part>"));
+    let check = |v: serde_json::Value, name: &str| crate::cmd::file::pdf_ua_option(&v, name);
+    assert!(!check(json!({}), "a.docx").unwrap());
+    assert!(!check(json!({"pdfUA": false}), "a.docx").unwrap());
+    assert!(check(json!({"pdfUA": true}), "A.PDF").unwrap());
+    assert!(check(json!({"pdfUA": true, "pdfA": "2b"}), "a.pdf").unwrap());
+    assert!(check(json!({"pdfUA": "yes"}), "a.pdf").is_err());
+    assert!(check(json!({"pdfUA": true}), "a.docx").is_err());
+    assert!(check(json!({"pdfUA": true, "pdfA": "1b"}), "a.pdf").is_err());
+    let mut session = Session::new(doc);
+    assert!(session.run("file.exportPdf", &json!({"path": "unused.pdf", "pdfUA": 1})).is_err());
+    assert!(session.run("file.saveAs", &json!({"path": "unused.docx", "pdfUA": true})).is_err());
+    assert!(!std::path::Path::new("unused.docx").exists());
+}

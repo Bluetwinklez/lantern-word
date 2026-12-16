@@ -120,6 +120,18 @@ fn convert_rejects_invalid_archival_pdf_options() {
 }
 
 #[test]
+fn convert_rejects_invalid_accessible_pdf_options() {
+    assert_eq!(run(&args(&["convert", "missing.docx", "out.txt", "--pdf-ua"])), Err("convert: --pdf-ua needs a .pdf output".into()));
+    assert_eq!(
+        run(&args(&["convert", "missing.docx", "out.pdf", "--pdf-ua", "--pdf-a", "1b"])),
+        Err("convert: --pdf-ua combines with --pdf-a 2b, not 1b".into())
+    );
+    // A valid request reaches file access, rather than an option error.
+    let error = run(&args(&["convert", "missing.docx", "out.pdf", "--pdf-ua", "--pdf-a", "2b"])).unwrap_err().to_string();
+    assert!(error.starts_with("missing.docx:"), "{error}");
+}
+
+#[test]
 fn help_or_h_after_a_subcommand_asks_for_the_usage() {
     for cmd in SUBCOMMANDS {
         assert!(wants_help(cmd, &args(&["in.docx", "--help"])), "{cmd}");

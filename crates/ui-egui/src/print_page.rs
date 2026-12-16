@@ -403,6 +403,7 @@ pub(crate) const EXPORT_FORMATS: &[(&str, &str)] = &[
     ("PDF document (*.pdf)", "pdf"),
     ("Archival PDF/A-2b (*.pdf)", "pdfa-2b"),
     ("Archival PDF/A-1b (*.pdf)", "pdfa-1b"),
+    ("Accessible PDF/UA (*.pdf)", "pdfua"),
     ("Word document (*.docx)", "docx"),
     ("Word XML Document (*.xml)", "xml"),
     ("Word 2003 XML Document (*.xml)", EXPORT_WORD_2003),
@@ -422,7 +423,7 @@ pub(crate) const EXPORT_FORMATS: &[(&str, &str)] = &[
 pub(crate) fn export_file_ext(format: &str) -> &str {
     match format {
         EXPORT_WORD_2003 => "xml",
-        "pdfa-1b" | "pdfa-2b" => "pdf",
+        "pdfa-1b" | "pdfa-2b" | "pdfua" => "pdf",
         _ => format,
     }
 }

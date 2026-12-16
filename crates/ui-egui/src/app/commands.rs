@@ -291,6 +291,7 @@ impl WordApp {
             // `copy` (File › Export, #6131) writes a copy: the document keeps its unsaved changes,
             // its name and its save stamps, as for a PDF.
             let pdf_a = lantern_word_engine::cmd::file::pdf_a_option(&params, &name).map_err(|e| e.to_string())?;
+            let pdf_ua = lantern_word_engine::cmd::file::pdf_ua_option(&params, &name).map_err(|e| e.to_string())?;
             let as_copy = self.copy_save(id, &name, &params)?;
             // A save with a password encrypts this and later saves (`file.save`'s `password`).
             if matches!(id, "file.save" | "file.saveAs")
@@ -331,6 +332,7 @@ impl WordApp {
             };
             let opts = lantern_word_engine::io::ExportOptions {
                 pdf_a,
+                pdf_ua,
                 ..lantern_word_engine::cmd::file::export_options(&self.session, &params)
             };
             let bytes = match lantern_word_engine::io::save_bytes_with(&name, &self.session.doc, password, &opts) {
@@ -686,6 +688,7 @@ impl WordApp {
                 "exportPdf" => self.export_dialog(match req.get("pdfA").and_then(Value::as_str) {
                     Some("1b") => "pdfa-1b",
                     Some("2b") => "pdfa-2b",
+                    _ if req.get("pdfUA").and_then(Value::as_bool) == Some(true) => "pdfua",
                     _ => "pdf",
                 }),
                 "exportPng" => self.export_dialog("png"),

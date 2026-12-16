@@ -1278,6 +1278,22 @@ fn archival_pdf_picker_saves_a_copy_with_the_chosen_profile() {
 }
 
 #[test]
+fn accessible_pdf_picker_saves_a_tagged_pdf_ua_copy() {
+    let files = Arc::new(ScriptedFiles::new().in_browser().saving_suggested());
+    let mut app = app_over(&files, lantern_word_doc::Document::new());
+    typed(&mut app);
+    app.finish_pick(AfterPick::Export { ext: "pdfua".into() }, Some("accessible.pdf".into())).unwrap();
+    app.settle_saves();
+    let bytes = files.file(std::path::Path::new("accessible.pdf")).unwrap();
+    let text = String::from_utf8_lossy(&bytes);
+    assert!(text.contains("<pdfuaid:part>1</pdfuaid:part>"), "PDF/UA identification");
+    assert!(text.contains("/StructTreeRoot") && text.contains("/DisplayDocTitle true"), "tagged, title shown");
+    assert!(text.contains("/Outlines"), "an outline even without headings");
+    assert!(app.session.path.is_none());
+    assert!(app.session.dirty);
+}
+
+#[test]
 fn epub_export_normalizes_the_name_and_keeps_the_editable_document() {
     let files = Arc::new(ScriptedFiles::new().in_browser().saving_suggested());
     let mut app = app_over(&files, lantern_word_doc::Document::new());

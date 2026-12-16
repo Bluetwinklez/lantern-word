@@ -27,6 +27,8 @@ USAGE:
                                               --markup (Print Markup): comments beside each page and
                                               tracked changes in pdf/png, a comment list in html/md/txt;
                                               --pdf-a 1b|2b selects an archival PDF profile;
+                                              --pdf-ua writes an accessible PDF/UA-1 file (with --pdf-a 2b
+                                              only) and fails if the result would not conform;
                                               --strict (pdf or png output only) writes nothing and exits 3
                                               if a character can't be drawn or a picture is missing or
                                               undecodable; the report is on stderr, with one JSON line
@@ -366,6 +368,7 @@ const CONVERT_OPTIONS: &[OptionSpec] = &[
     OptionSpec { name: "--markup", takes_value: false },
     OptionSpec { name: "--format", takes_value: true },
     OptionSpec { name: "--pdf-a", takes_value: true },
+    OptionSpec { name: "--pdf-ua", takes_value: false },
     OptionSpec { name: "--update-fields", takes_value: false },
     OptionSpec { name: "--strict", takes_value: false },
     OptionSpec { name: "--password", takes_value: true },
@@ -629,6 +632,13 @@ fn run_convert(rest: &[String], open: impl Fn(&str, Option<&str>) -> Result<Sess
         OptionArg::Duplicate => return Err("convert: duplicate --pdf-a option".into()),
         _ => return Err("convert: --pdf-a requires 1b or 2b".into()),
     };
+    let pdf_ua = rest.iter().any(|a| a == "--pdf-ua");
+    if pdf_ua && !to_pdf {
+        return Err("convert: --pdf-ua needs a .pdf output".into());
+    }
+    if pdf_ua && pdf_a == Some("1b") {
+        return Err("convert: --pdf-ua combines with --pdf-a 2b, not 1b".into());
+    }
     if strict && !to_png && !to_pdf {
         return Err("convert: --strict needs a .pdf or .png output".into());
     }
@@ -646,6 +656,9 @@ fn run_convert(rest: &[String], open: impl Fn(&str, Option<&str>) -> Result<Sess
         }
         if let Some(profile) = pdf_a {
             params["pdfA"] = json!(profile);
+        }
+        if pdf_ua {
+            params["pdfUA"] = json!(true);
         }
         if to_pdf {
             params["metricFontNotices"] = json!(true);

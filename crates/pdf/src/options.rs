@@ -28,6 +28,12 @@ pub enum PdfAProfile {
 #[derive(Clone, Debug)]
 pub struct PdfOptions {
     pub pdf_a: Option<PdfAProfile>,
+    /// Write an accessible PDF/UA-1 file: always tagged, with the `pdfuaid` XMP identification,
+    /// the title shown in the viewer's title bar, and an outline. A document without a title is
+    /// given its first heading (or first line) as one, and one without headings an outline entry
+    /// for its first page. The export fails, writing nothing, if what remains breaks PDF/UA-1
+    /// (a character no face can draw, say). Combines with PDF/A-2b, not PDF/A-1b.
+    pub pdf_ua: bool,
     /// Physical sheet layout used only by printing.
     pub imposition: imposition::Imposition,
     /// Repeat complete sheet plans (padding never spills into another copy).
@@ -107,6 +113,7 @@ impl Default for PdfOptions {
     fn default() -> Self {
         PdfOptions {
             pdf_a: None,
+            pdf_ua: false,
             imposition: Default::default(),
             sheet_copies: 1,
             sheet_collate: true,

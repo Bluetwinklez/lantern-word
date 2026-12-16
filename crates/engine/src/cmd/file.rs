@@ -101,9 +101,9 @@ pub fn specs() -> Vec<CommandSpec> {
             .pure(),
         CommandSpec::new("file.save", "Save", "File", save)
             .key("Mod+S / Shift+F12 / Alt+Shift+F2")
-            .params(r#"{"path"?: string (required with `copy`), "password"?: string (encrypt this and later saves with it, as file.encrypt does), "markup"?: bool (Print Markup for a PDF, PNG, HTML, Markdown or text copy: comments shown; default file.printMarkup), "format"?: "wordml2003" (an .xml file as a Word 2003 XML Document) | "flatopc" (as a Word XML Document, the default; saving over a Word 2003 XML file keeps that format), "strict"?: bool (a .pdf or .png only: refuse, writing nothing, if a character can't be drawn or a picture is missing; see file.strictReport), "pdfA"?: "1b" | "2b" (archival PDF), "metricFontNotices"?: bool (for a native PDF save, include the output's [core family, drawn family] pairs in the result), "copy"?: bool (write a copy at `path`, as File › Export does: the document keeps its own file, unsaved changes and save stamps; not with `password`), "ifUnchanged"?: bool (AutoSave: refuse, writing nothing, if the document's own file was changed or removed by another program since it was opened or saved here)}"#)
+            .params(r#"{"path"?: string (required with `copy`), "password"?: string (encrypt this and later saves with it, as file.encrypt does), "markup"?: bool (Print Markup for a PDF, PNG, HTML, Markdown or text copy: comments shown; default file.printMarkup), "format"?: "wordml2003" (an .xml file as a Word 2003 XML Document) | "flatopc" (as a Word XML Document, the default; saving over a Word 2003 XML file keeps that format), "strict"?: bool (a .pdf or .png only: refuse, writing nothing, if a character can't be drawn or a picture is missing; see file.strictReport), "pdfA"?: "1b" | "2b" (archival PDF), "pdfUA"?: bool (accessible PDF/UA-1 PDF; see file.exportPdf), "metricFontNotices"?: bool (for a native PDF save, include the output's [core family, drawn family] pairs in the result), "copy"?: bool (write a copy at `path`, as File › Export does: the document keeps its own file, unsaved changes and save stamps; not with `password`), "ifUnchanged"?: bool (AutoSave: refuse, writing nothing, if the document's own file was changed or removed by another program since it was opened or saved here)}"#)
             .pure(),
-        CommandSpec::new("file.saveAs", "Save As", "File", save_as).key(super::mac_or("F12 / Mod+Shift+S", "F12 / Alt+F2")).params(r#"{"path": string, "password"?: string, "markup"?: bool, "format"?: string (as file.save), "pdfA"?: "1b" | "2b", "strict"?: bool (as file.save), "copy"?: bool (as file.save)}"#).pure(),
+        CommandSpec::new("file.saveAs", "Save As", "File", save_as).key(super::mac_or("F12 / Mod+Shift+S", "F12 / Alt+F2")).params(r#"{"path": string, "password"?: string, "markup"?: bool, "format"?: string (as file.save), "pdfA"?: "1b" | "2b", "pdfUA"?: bool (as file.save), "strict"?: bool (as file.save), "copy"?: bool (as file.save)}"#).pure(),
         // Pure: the password must not land in Repeat or a recorded macro, and it isn't an edit
         // to undo; it marks the document as changed itself.
         CommandSpec::new("file.encrypt", "Encrypt with Password", "File › Info › Protect Document", encrypt)
@@ -113,20 +113,24 @@ pub fn specs() -> Vec<CommandSpec> {
             // No path (the command search, say): the app asks where to save, as File › Export
             // does, instead of failing on the required parameter (#2313).
             let pdf_a = pdf_a_option(v, "document.pdf")?;
+            let pdf_ua = pdf_ua_option(v, "document.pdf")?;
             let Some(path) = p::str(v, "path") else {
                 let mut request = json!({"open": "exportPdf"});
                 if pdf_a.is_some() {
                     request["pdfA"] = v["pdfA"].clone();
                 }
+                if pdf_ua {
+                    request["pdfUA"] = json!(true);
+                }
                 s.push_ui_request(request);
                 return Ok(json!({"exported": false}));
             };
             let path = if path.to_ascii_lowercase().ends_with(".pdf") { path.to_string() } else { format!("{path}.pdf") };
-            let opts = crate::io::ExportOptions { pdf_a, ..export_options(s, v) };
+            let opts = crate::io::ExportOptions { pdf_a, pdf_ua, ..export_options(s, v) };
             crate::io::save_path_with(std::path::Path::new(&path), &s.doc, None, &opts).map_err(CmdError::Failed)?;
             Ok(json!({"path": path, "markup": opts.markup}))
         })
-        .params(r#"{"path": string, "pdfA"?: "1b" | "2b", "markup"?: bool (Print Markup: tracked changes marked up and each page scaled down beside the comments in balloons; default file.printMarkup), "strict"?: bool (refuse, writing nothing, if a character can't be drawn or a picture is missing; see file.strictReport)}"#)
+        .params(r#"{"path": string, "pdfA"?: "1b" | "2b", "pdfUA"?: bool (accessible PDF/UA-1: tagged, titled and with an outline; refused, writing nothing, if the result would not conform; combines with pdfA "2b"), "markup"?: bool (Print Markup: tracked changes marked up and each page scaled down beside the comments in balloons; default file.printMarkup), "strict"?: bool (refuse, writing nothing, if a character can't be drawn or a picture is missing; see file.strictReport)}"#)
         .pure(),
         CommandSpec::new("file.exportPng", "Export Page as PNG", "File › Export", export_png)
             .params(r#"{"path": string, "page"?: n (1-based), "scale"?: px per pt, "markup"?: bool (the page with its comments in balloons beside it; default file.printMarkup), "strict"?: bool (refuse, writing nothing, if a character on the page can't be drawn or a picture is missing; see file.strictReport)}"#)
@@ -478,6 +482,7 @@ fn save(s: &mut Session, v: &Value) -> CmdResult {
         }
     };
     let pdf_a = pdf_a_option(v, &path.to_string_lossy())?;
+    let pdf_ua = pdf_ua_option(v, &path.to_string_lossy())?;
     check_strict_output(p::bool(v, "strict").unwrap_or(false), &path.to_string_lossy())?;
     // AutoSave (`ifUnchanged`) never writes over the document's own file once another program has
     // changed it since the document was read from it or last saved to it: that program's changes
@@ -517,7 +522,7 @@ fn save(s: &mut Session, v: &Value) -> CmdResult {
         check_keeps_password(s, &name()).map_err(CmdError::Params)?;
     }
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-    let mut opts = crate::io::ExportOptions { pdf_a, ..export_options(s, v) };
+    let mut opts = crate::io::ExportOptions { pdf_a, pdf_ua, ..export_options(s, v) };
     match v.get("format").filter(|f| !f.is_null()) {
         None => {
             // Saving over a Word 2003 XML file (one opened as such, say) keeps its format.
@@ -620,6 +625,7 @@ pub fn export_options(s: &Session, v: &Value) -> crate::io::ExportOptions {
     let markup = p::bool(v, "markup").unwrap_or(s.prefs.print_markup);
     crate::io::ExportOptions {
         pdf_a: None,
+        pdf_ua: false,
         markup,
         comments: markup && s.prefs.markup.comments,
         word2003: p::str(v, "format") == Some(FORMAT_WORD_2003),
@@ -645,6 +651,26 @@ pub fn pdf_a_option(v: &Value, name: &str) -> Result<Option<lantern_word_pdf::Pd
         return Err(CmdError::Params("PDF/A cannot be encrypted".into()));
     }
     Ok(Some(profile))
+}
+
+/// Validate the accessible PDF/UA-1 option before any save side effects: `pdfUA` is a bool, for a
+/// .pdf output, and combines with PDF/A-2b only.
+pub fn pdf_ua_option(v: &Value, name: &str) -> Result<bool, CmdError> {
+    let on = match v.get("pdfUA") {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(on)) => *on,
+        Some(_) => return Err(CmdError::Params("`pdfUA` must be true or false".into())),
+    };
+    if !on {
+        return Ok(false);
+    }
+    if !name.as_bytes().last_chunk::<4>().is_some_and(|suffix| suffix.eq_ignore_ascii_case(b".pdf")) {
+        return Err(CmdError::Params("PDF/UA requires a .pdf output".into()));
+    }
+    if v.get("pdfA").and_then(Value::as_str) == Some("1b") {
+        return Err(CmdError::Params("PDF/UA combines with PDF/A-2b, not PDF/A-1b".into()));
+    }
+    Ok(true)
 }
 
 /// `strict: true` is for a PDF or a page image only: any other output is a parameter error.

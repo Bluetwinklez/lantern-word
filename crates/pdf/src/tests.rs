@@ -4862,3 +4862,56 @@ fn devanagari_prebase_vowels_extract_in_logical_order() {
     assert!(text.contains("नमस्ते"), "{text:?}");
     assert_eq!(text.trim(), "किताब दिन हिंदी नमस्ते");
 }
+
+/// PDF/UA-1 (SHARED-3): the identification, a shown title, tags and an outline, for a document
+/// without a title or headings; an empty heading paragraph is tagged as a paragraph, not a
+/// heading without a title.
+#[test]
+fn accessible_export_writes_identification_title_tags_and_outline() {
+    let mut d = Document::new();
+    d.body = vec![
+        para_block(Paragraph::with_text("", CharProps::default()).styled("Heading1")),
+        para_block(Paragraph::with_text("Plain   accessible text", CharProps::default())),
+    ];
+    assert_eq!(crate::metadata::ua_fallback_title(&d).as_deref(), Some("Plain accessible text"));
+    let bytes = export(&d, &PdfOptions { pdf_ua: true, tagged: false, compress: false, ..Default::default() }).unwrap();
+    let raw = String::from_utf8_lossy(&bytes);
+    assert!(raw.contains("<pdfuaid:part>1</pdfuaid:part>"), "PDF/UA identification");
+    assert!(raw.contains("/StructTreeRoot") && raw.contains("/MarkInfo"), "always tagged");
+    assert!(raw.contains("/DisplayDocTitle true"), "the title is shown");
+    assert!(raw.contains("/Outlines"), "an outline without headings");
+    assert!(raw.contains("Plain accessible text"), "the first line is the title");
+    let plain = export(&d, &PdfOptions::default()).unwrap();
+    assert!(!String::from_utf8_lossy(&plain).contains("pdfuaid"));
+}
+
+/// The fallback title prefers the first heading; the document's own title wins over both.
+#[test]
+fn accessible_export_title_prefers_the_document_title_then_a_heading() {
+    let mut d = Document::new();
+    d.body = vec![
+        para_block(Paragraph::with_text("Opening line", CharProps::default())),
+        para_block(Paragraph::with_text("Chapter  One", CharProps::default()).styled("Heading1")),
+    ];
+    assert_eq!(crate::metadata::ua_fallback_title(&d).as_deref(), Some("Chapter One"));
+    d.core.title = "Annual Report".into();
+    let bytes = export(&d, &PdfOptions { pdf_ua: true, compress: false, ..Default::default() }).unwrap();
+    let raw = String::from_utf8_lossy(&bytes);
+    assert!(raw.contains("Annual Report") && raw.contains("<pdfuaid:part>1</pdfuaid:part>"));
+}
+
+/// PDF/UA combines with PDF/A-2b (both identifications), not with PDF/A-1b; it needs one copy of
+/// each page; a document with no text at all has no title and is refused, saying why.
+#[test]
+fn accessible_export_combinations_and_refusals() {
+    let d = Document::from_text("Archived and accessible");
+    let both = export(&d, &PdfOptions { pdf_ua: true, pdf_a: Some(PdfAProfile::PdfA2b), compress: false, ..Default::default() }).unwrap();
+    let raw = String::from_utf8_lossy(&both);
+    assert!(raw.contains("<pdfuaid:part>1</pdfuaid:part>") && raw.contains("<pdfaid:part>2</pdfaid:part>"));
+    assert!(matches!(export(&d, &PdfOptions { pdf_ua: true, pdf_a: Some(PdfAProfile::PdfA1b), ..Default::default() }), Err(PdfError::Write(_))));
+    assert!(matches!(export(&d, &PdfOptions { pdf_ua: true, sheet_copies: 2, ..Default::default() }), Err(PdfError::Write(_))));
+    match export(&Document::new(), &PdfOptions { pdf_ua: true, ..Default::default() }) {
+        Err(PdfError::Write(message)) => assert!(message.contains("no title"), "{message}"),
+        other => panic!("an untitled empty document must be refused: {other:?}"),
+    }
+}

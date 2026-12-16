@@ -34,6 +34,16 @@ pub fn export_layout(doc: &Document, lay: &DocLayout, opts: &PdfOptions) -> Resu
 fn export_layout_inner(doc: &Document, lay: &DocLayout, opts: &PdfOptions) -> Result<Vec<u8>, PdfError> {
     let mut adjusted = opts.clone();
     adjusted.tagged &= adjusted.sheet_copies <= 1;
+    if adjusted.pdf_ua {
+        // PDF/UA-1 needs one structure tree in reading order: repeated sheets would repeat it.
+        if adjusted.sheet_copies > 1 || adjusted.imposition != imposition::Imposition::Single {
+            return Err(PdfError::Write("PDF/UA needs one copy of each page, without imposition".into()));
+        }
+        if adjusted.pdf_a == Some(PdfAProfile::PdfA1b) {
+            return Err(PdfError::Write("PDF/UA combines with PDF/A-2b, not PDF/A-1b".into()));
+        }
+        adjusted.tagged = true;
+    }
     let opts = &adjusted;
     let pages: Vec<usize> = match &opts.pages {
         Some(v) => {
@@ -94,7 +104,11 @@ fn write_attempt(doc: &Document, lay: &DocLayout, opts: &PdfOptions, pages: &[us
         }
     }
     let mut settings = krilla::SerializeSettings { compress_content_streams: opts.compress, enable_tagging: opts.tagged, ..Default::default() };
-    if let Some(profile) = opts.pdf_a {
+    if opts.pdf_ua {
+        // The accessibility validator adds the `pdfuaid` XMP identification and
+        // `/DisplayDocTitle`, and refuses output that breaks PDF/UA-1.
+        settings.configuration = ua_configuration(opts.pdf_a)?;
+    } else if let Some(profile) = opts.pdf_a {
         use krilla::configure::{Archival, PdfVersion};
         let (version, archival) = match profile {
             PdfAProfile::PdfA1b => (PdfVersion::Pdf14, Archival::A1_B),
@@ -105,7 +119,9 @@ fn write_attempt(doc: &Document, lay: &DocLayout, opts: &PdfOptions, pages: &[us
         settings.configuration = write::configuration(version, Some(archival))?;
     }
     let language = doc.styles.default_chr.lang.clone().filter(|l| !l.is_empty() && l.is_ascii());
-    let mut writer = Writer::new_with_language(settings, metadata(doc, opts), language);
+    let meta = metadata(doc, opts);
+    let ua_title = if opts.pdf_ua { meta.title.clone() } else { None };
+    let mut writer = Writer::new_with_language(settings, meta, language);
     let pdf = writer.document_mut();
 
     let mut ex = Exporter {
@@ -127,8 +143,15 @@ fn write_attempt(doc: &Document, lay: &DocLayout, opts: &PdfOptions, pages: &[us
         last_link: None,
         bookmarks: std::cell::OnceCell::new(),
     };
-    if let Some(o) = ex.outline(pages) {
-        pdf.set_outline(o);
+    match ex.outline(pages) {
+        Some(o) => pdf.set_outline(o),
+        // PDF/UA-1 requires an outline: without headings, one entry opens the first page.
+        None if opts.pdf_ua => {
+            let mut o = Outline::new();
+            o.push_child(OutlineNode::new(ua_title.unwrap_or_default(), XyzDestination::new(0, Point::from_xy(0.0, 0.0))));
+            pdf.set_outline(o);
+        }
+        None => {}
     }
     for sheet in sheets {
         let size = Size::from_wh(clamp_side(sheet.width), clamp_side(sheet.height)).ok_or(PdfError::NoPages)?;
@@ -180,10 +203,51 @@ fn write_attempt(doc: &Document, lay: &DocLayout, opts: &PdfOptions, pages: &[us
                     None => Err(PdfError::Write(format!("a font could not be embedded ({msg})"))),
                 }
             }
+            KrillaError::Validation(errors) => Err(PdfError::Write(validation_message(&errors))),
             error => Err(PdfError::Write(format!("{error:?}"))),
         },
         Err(error) => Err(error.into()),
     }
+}
+
+/// The writer configuration for a PDF/UA-1 export, alone or with PDF/A-2b.
+fn ua_configuration(pdf_a: Option<PdfAProfile>) -> Result<krilla::configure::Configuration, PdfError> {
+    use krilla::configure::{Accessibility, Archival, ConfigurationBuilder, PdfVersion};
+    let mut builder = ConfigurationBuilder::new().with_version(PdfVersion::Pdf17).with_accessibility_validator(Accessibility::UA1);
+    match pdf_a {
+        Some(PdfAProfile::PdfA2b) => builder = builder.with_archival_validator(Archival::A2_B),
+        Some(PdfAProfile::PdfA1b) => return Err(PdfError::Write("PDF/UA combines with PDF/A-2b, not PDF/A-1b".into())),
+        None => {}
+    }
+    builder.finish().map_err(|error| PdfError::from(WriteError::Configuration(error)))
+}
+
+/// Why a conformance validator refused the export, in words (each problem once).
+pub(crate) fn validation_message(errors: &[(krilla::configure::ValidationError, krilla::configure::Validators)]) -> String {
+    use krilla::configure::ValidationError as V;
+    let mut reasons: Vec<String> = Vec::new();
+    for (error, _) in errors {
+        let reason = match error {
+            V::NoDocumentTitle => "the document has no title (File › Info › Properties)".to_string(),
+            V::MissingAltText(_) => "a picture, chart or shape has no alternative text".to_string(),
+            V::MissingHeadingTitle => "a heading has no text".to_string(),
+            V::MissingDocumentOutline => "the PDF has no outline".to_string(),
+            V::MissingAnnotationAltText(_) => "a link has no description".to_string(),
+            V::MissingTagging => "the PDF is not tagged".to_string(),
+            V::ContainsNotDefGlyph(..) => "a character can't be drawn with any installed font".to_string(),
+            V::NoCodepointMapping(..) | V::InvalidCodepointMapping(..) => "some text can't be mapped back to characters".to_string(),
+            V::RestrictedLicense(_) => "a font's license does not allow embedding it".to_string(),
+            V::Transparency(_) => "the document uses transparency".to_string(),
+            other => format!("{other:?}"),
+        };
+        if !reasons.contains(&reason) {
+            reasons.push(reason);
+        }
+        if reasons.len() >= 8 {
+            break;
+        }
+    }
+    format!("the PDF does not conform: {}", reasons.join("; "))
 }
 
 /// How a layout page maps onto its PDF page: a page with a markup area (Print Markup) is scaled

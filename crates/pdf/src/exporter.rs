@@ -429,7 +429,12 @@ impl Exporter<'_> {
         let heading: Option<TagKind> = match self.doc.para(story, path).map(|p| self.doc.styles.resolve_para(&p.props).outline_level) {
             Some(Some(l)) if l < 6 && lines.contains(&nav::first_heading_line(pl)) => {
                 let title = self.doc.para(story, path).map(|p| self.title_text(p, pl).trim().chars().take(200).collect::<String>());
-                Some(Tag::Hn(NonZeroU16::new(u16::from(l) + 1).unwrap_or(NonZeroU16::MIN), title).into())
+                // PDF/UA-1 refuses a heading without a title: an empty heading paragraph is a `P`.
+                if self.opts.pdf_ua && title.as_deref().is_none_or(str::is_empty) {
+                    None
+                } else {
+                    Some(Tag::Hn(NonZeroU16::new(u16::from(l) + 1).unwrap_or(NonZeroU16::MIN), title).into())
+                }
             }
             _ => None,
         };

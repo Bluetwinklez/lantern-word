@@ -1,6 +1,6 @@
 // Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE.
 use super::options::PdfOptions;
-use super::{DateTime, Document, Metadata};
+use super::{DateTime, Document, Metadata, StoryRef};
 
 pub(crate) fn metadata(doc: &Document, opts: &PdfOptions) -> Metadata {
     let c = &doc.core;
@@ -8,6 +8,9 @@ pub(crate) fn metadata(doc: &Document, opts: &PdfOptions) -> Metadata {
     let title = opts.title.clone().unwrap_or_else(|| c.title.clone());
     if !title.trim().is_empty() {
         m.title = Some(title);
+    } else if opts.pdf_ua {
+        // PDF/UA-1 requires a title: take one from the document's own text.
+        m.title = ua_fallback_title(doc);
     }
     // "Remove personal information from file properties on save" covers the PDF's author too:
     // the document's creator is left out (an author the caller names is still written).
@@ -31,6 +34,27 @@ pub(crate) fn metadata(doc: &Document, opts: &PdfOptions) -> Metadata {
             Some(DateTime::new(y.clamp(0, 9999) as u16).month(mo).day(d).hour(h).minute(mi).second(s).utc_offset_hour(0).utc_offset_minute(0));
     }
     m
+}
+
+/// A title for a PDF/UA export of an untitled document: its first heading's text, else its first
+/// line of body text (at most 200 characters, tracked deletions left out). `None` for a document
+/// without text.
+pub(crate) fn ua_fallback_title(doc: &Document) -> Option<String> {
+    let mut first_text: Option<String> = None;
+    for path in doc.para_paths(StoryRef::Body) {
+        let Some(p) = doc.para(StoryRef::Body, &path) else { continue };
+        let text: String = p.text_without(&p.deleted_ranges()).split_whitespace().collect::<Vec<_>>().join(" ").chars().take(200).collect();
+        if text.is_empty() {
+            continue;
+        }
+        if doc.styles.resolve_para(&p.props).outline_level.is_some() {
+            return Some(text);
+        }
+        if first_text.is_none() {
+            first_text = Some(text);
+        }
+    }
+    first_text
 }
 
 /// Whether `s` is a date this writer can put in a PDF.
