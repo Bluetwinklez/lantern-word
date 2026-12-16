@@ -297,6 +297,7 @@ impl WordApp {
             update_fields_before_print: _,
             dictionary: _,
             font_download_notice: _,
+            document_tabs: _,
             // Where each task pane sits, and their order.
             styles_pane_dock: _,
             styles_pane_float: _,
