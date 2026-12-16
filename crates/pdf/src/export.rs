@@ -4,8 +4,8 @@ use super::metadata::metadata;
 use super::options::{PdfAProfile, PdfError, PdfOptions};
 use super::paint::{clamp_side, ok, rect_path};
 use super::{
-    DocLayout, Document, FillRule, HashMap, HashSet, KrillaError, LayoutCache, Page, PageSettings, Rect, Size, Transform, WriteError, Writer,
-    imposition, krilla, layout, write,
+    DocLayout, Document, FillRule, HashMap, HashSet, KrillaError, LayoutCache, Outline, OutlineNode, Page, PageSettings, Point, Rect, Size,
+    Transform, WriteError, Writer, XyzDestination, imposition, krilla, layout, write,
 };
 
 /// Lay out `doc` and write it as PDF. Without markup the layout is the final text: tracked
