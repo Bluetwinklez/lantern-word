@@ -526,7 +526,7 @@ mod tests {
     fn unimplemented_catalog_commands_publish_disabled_state() {
         let mut app = WordApp::new(Session::new(lantern_word_doc::Document::new()), Default::default());
         let _ = app.command_input();
-        for id in ["tools.dictate", "draw.inkToMath", "review.translate", "review.blockAuthors"] {
+        for id in ["draw.inkToMath", "review.blockAuthors"] {
             assert!(app.session.registry.get(id).is_none(), "{id} is still an unimplemented stub");
             let state = app.command_states.get(&CommandRef::new(id));
             assert!(

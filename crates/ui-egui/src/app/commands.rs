@@ -612,6 +612,7 @@ impl WordApp {
                 | "file.encrypt"
                 | "file.share"
                 | "file.options"
+                | "file.webdav"
         );
         if (self.session.selects_whole_story() && !self.session.sel.is_collapsed()) || id == "select.all" || self.canvas.keep_view || undo_keeps_view
         {
@@ -695,6 +696,7 @@ impl WordApp {
                 "insertPicture" => self.pick_picture(),
                 "addFont" => self.pick_font(),
                 "loadSystemFonts" => self.load_system_fonts(),
+                "languageText" if self.user_origin => crate::language_text::open(self, req),
                 "print" => {
                     self.ui.backstage = true;
                     self.ui.backstage_page = "print".into();
@@ -1444,6 +1446,7 @@ pub(crate) fn works_without_document(id: &str) -> bool {
             | "file.open"
             | "file.close"
             | "file.options"
+            | "file.webdav"
             | "file.setAuthor"
             | "font.add"
             | "font.list"

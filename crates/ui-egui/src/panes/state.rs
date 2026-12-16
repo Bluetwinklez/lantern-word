@@ -58,6 +58,7 @@ pub fn open(app: &WordApp) -> Vec<Pane> {
         (Pane::FormatShape, v.format_shape_pane),
         (Pane::RestrictEditing, app.restrict.open),
         (Pane::Proofing, app.spelling_review.is_some()),
+        (Pane::LanguageText, app.session.prefs.text_tools_enabled && app.language_text.is_some()),
         (Pane::Comments, v.comments_pane),
     ]
     .into_iter()

@@ -290,6 +290,7 @@ impl<'a> OptionsModel<'a> {
                 ("save.defaultFileLocation", Text(String::new())),
             ],
             "language" => vec![("language.interface", Choice(crate::i18n::AUTO.to_string())), ("language.dictionariesFolder", Text(String::new()))],
+            "textTools" => vec![("textTools.enabled", Bool(prefs.text_tools_enabled))],
             "accessibility" => vec![
                 ("accessibility.animations", Choice(ui.animations.code().to_string())),
                 ("accessibility.readAloudSpeed", Float(f64::from(default_of(&self.app.session.read_aloud).rate()))),
@@ -658,7 +659,17 @@ impl PreferencesModel for OptionsModel<'_> {
         let advanced = page_of("advanced", tl!("Advanced"), groups);
 
         let agents = PageSpec::custom("agents", tl!("Agents"));
-        vec![general, display, proofing, save, language, accessibility, advanced, agents]
+        let text_tools = page_of(
+            "textTools",
+            tl!("Dictation and translation"),
+            vec![GroupSpec::new(
+                None,
+                vec![b("textTools.enabled", tl!("Enable Dictate and Translate"), prefs.text_tools_enabled)
+                    .help(tl!("Paste a transcript in Home › Dictate or paste translated text in Review › Translate. The desktop Translate pane also supports an optional HTTPS endpoint."))],
+            )],
+        );
+        let webdav = PageSpec::custom("webdav", tl!("WebDAV"));
+        vec![general, display, proofing, save, language, accessibility, text_tools, advanced, webdav, agents]
     }
 
     fn set(&mut self, key: &str, value: PrefValue) {
@@ -716,6 +727,7 @@ impl PreferencesModel for OptionsModel<'_> {
             ("save.removeDateTime", Bool(v)) => self.run("file.privacyOptions", json!({"removeDateTime": v})),
             ("save.defaultFileLocation", Text(t)) => self.options(json!({"defaultFileLocation": t.trim()})),
             ("language.interface", Choice(c)) => self.run("ui.language", json!({"value": c})),
+            ("textTools.enabled", Bool(v)) => self.options(json!({"textToolsEnabled": v})),
             ("proofing.customDictionaryFile", Text(t)) => {
                 let t = t.trim();
                 self.options(json!({"customDictionary": if t.is_empty() { "auto" } else { t }}));
@@ -791,6 +803,15 @@ impl PreferencesModel for OptionsModel<'_> {
     }
 
     fn custom_page(&mut self, ui: &mut Ui, page: &str) -> bool {
+        if page == "webdav" {
+            #[cfg(not(target_arch = "wasm32"))]
+            return crate::webdav::page(self.app, ui);
+            #[cfg(target_arch = "wasm32")]
+            {
+                Text::new(tl!("WebDAV uploads are available in the desktop app. Save a local copy to share it from your browser.")).show(ui);
+                return false;
+            }
+        }
         if page != "agents" {
             return false;
         }

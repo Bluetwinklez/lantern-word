@@ -24,6 +24,7 @@ pub mod index;
 pub mod ink_shape;
 pub mod insert;
 pub mod inspector;
+mod language_text;
 pub mod lists;
 pub mod mailings;
 pub mod md_source;
@@ -111,6 +112,7 @@ pub fn registry() -> Registry {
     v.extend(user_templates::specs());
     v.extend(protect::specs());
     v.extend(speech::specs());
+    v.extend(language_text::specs());
     v.extend(controls::specs());
     Registry::new(v)
 }

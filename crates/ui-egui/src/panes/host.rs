@@ -118,6 +118,7 @@ fn close(app: &mut WordApp, pane: Pane) {
             let _ = app.run(id, json!({"value": false}));
         }
         None if pane == Pane::Proofing => app.spelling_review = None,
+        None if pane == Pane::LanguageText => app.language_text = None,
         None => app.restrict.open = false,
     }
 }

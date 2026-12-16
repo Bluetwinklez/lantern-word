@@ -54,6 +54,9 @@ zbus = "=5.19.0"
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 # The native file dialogs (rfd) and the self-updater (ureq, ring) do not build for wasm32.
 lantern = { workspace = true, features = ["dialogs", "update"] }
+# Already locked through the update and font-store clients.
+ureq = { version = "3.5", default-features = false, features = ["rustls"] }
+base64 = { workspace = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 # The browser clock (`SystemTime::now()`/`Instant::now()` panic on wasm32).

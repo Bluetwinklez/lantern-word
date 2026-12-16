@@ -8917,6 +8917,7 @@ dependencies = [
 name = "lantern-word-ui-egui"
 version = "0.21.0"
 dependencies = [
+ "base64 0.23.1",
  "cfb",
  "chrono",
  "lantern",
@@ -8936,6 +8937,7 @@ dependencies = [
  "sys-locale",
  "toml",
  "toml_edit",
+ "ureq",
  "web-time",
  "lantern-word-doc",
  "lantern-word-engine",

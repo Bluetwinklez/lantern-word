@@ -22,6 +22,7 @@ pub(crate) struct WindowUi {
     pub(crate) canvas: canvas::CanvasState,
     pub(crate) restrict: crate::restrict_pane::RestrictPane,
     pub(crate) spelling_review: Option<crate::proofing_pane::SpellingForm>,
+    pub(crate) language_text: Option<crate::language_text::TextPane>,
     pub(crate) status: Option<Status>,
     /// Announcement belonging to this document window.
     pub(crate) announcement: Option<crate::announce::Announcement>,
@@ -79,6 +80,7 @@ impl WindowUi {
             canvas: Default::default(),
             restrict: Default::default(),
             spelling_review: None,
+            language_text: None,
             status: None,
             announcement: None,
             previews: Default::default(),
@@ -164,6 +166,8 @@ impl WordApp {
             #[cfg(test)]
                 font_catalog: _,
             updates_rt: _,
+            #[cfg(not(target_arch = "wasm32"))]
+            webdav: _,
             font_notice_seen: _,
             font_notices: _,
             packs_rt: _,
@@ -210,6 +214,7 @@ impl WordApp {
             canvas,
             restrict,
             spelling_review,
+            language_text,
             status,
             announcement,
             previews,
@@ -314,6 +319,7 @@ impl WordApp {
             canvas,
             restrict,
             spelling_review,
+            language_text,
             status,
             announcement,
             previews,

@@ -35,6 +35,36 @@ pub struct PreparedAutoSave {
     save_revision: u32,
 }
 
+/// A DOCX copy of the current revision, carrying the document's password with it.
+/// Writing it leaves the open document and its local file alone.
+pub struct DocxCopy {
+    doc: Document,
+    temporary_headers: Vec<u32>,
+    password: Option<io::Password>,
+    options: io::ExportOptions,
+}
+
+impl DocxCopy {
+    pub fn snapshot(session: &Session) -> Option<Self> {
+        if session.md_source.is_some() {
+            return None;
+        }
+        let mut doc = session.doc.clone();
+        Session::stamp_document(&mut doc, &session.view, &session.author);
+        Some(Self {
+            doc,
+            temporary_headers: session.new_header_parts.clone(),
+            password: session.password.clone(),
+            options: export_options(session, &Value::Null),
+        })
+    }
+
+    pub fn bytes(mut self) -> Result<Vec<u8>, String> {
+        super::super::insert::clean_save_snapshot(&mut self.doc, &self.temporary_headers);
+        io::save_bytes_with("copy.docx", &self.doc, self.password.as_ref().map(io::Password::as_str), &self.options)
+    }
+}
+
 impl AutoSaveKey {
     /// Snapshot a native AutoSave of the document's own file. The UI has already checked
     /// whether AutoSave is enabled and the format can preserve the whole document.

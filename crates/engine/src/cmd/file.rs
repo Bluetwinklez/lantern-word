@@ -10,7 +10,7 @@ use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 #[cfg(not(target_arch = "wasm32"))]
 mod autosave;
 #[cfg(not(target_arch = "wasm32"))]
-pub use autosave::{AutoSaveKey, AutoSaveSnapshot, PreparedAutoSave};
+pub use autosave::{AutoSaveKey, AutoSaveSnapshot, DocxCopy, PreparedAutoSave};
 
 /// Longest user name kept, in characters; longer names are cut, not refused.
 /// `format` of the save commands for an `.xml` file: Word 2003 XML Document (WordprocessingML 2003).
@@ -99,6 +99,10 @@ pub fn specs() -> Vec<CommandSpec> {
             .key("Mod+O / Mod+F12 / Mod+Alt+F2")
             .params(r#"{"path": string, "data"?: base64 (the file's bytes; `path` then only names it), "password"?: string (for a password-protected Word or OpenDocument text file)}"#)
             .pure(),
+        CommandSpec::new("file.webdav", "WebDAV", "File › Options", |s, _| {
+            s.push_ui_request(json!({"open": "options", "pane": "webdav"}));
+            Ok(json!({"opened": true, "pane": "webdav"}))
+        }).pure(),
         CommandSpec::new("file.save", "Save", "File", save)
             .key("Mod+S / Shift+F12 / Alt+Shift+F2")
             .params(r#"{"path"?: string (required with `copy`), "password"?: string (encrypt this and later saves with it, as file.encrypt does), "markup"?: bool (Print Markup for a PDF, PNG, HTML, Markdown or text copy: comments shown; default file.printMarkup), "format"?: "wordml2003" (an .xml file as a Word 2003 XML Document) | "flatopc" (as a Word XML Document, the default; saving over a Word 2003 XML file keeps that format), "strict"?: bool (a .pdf or .png only: refuse, writing nothing, if a character can't be drawn or a picture is missing; see file.strictReport), "pdfA"?: "1b" | "2b" (archival PDF), "pdfUA"?: bool (accessible PDF/UA-1 PDF; see file.exportPdf), "metricFontNotices"?: bool (for a native PDF save, include the output's [core family, drawn family] pairs in the result), "copy"?: bool (write a copy at `path`, as File › Export does: the document keeps its own file, unsaved changes and save stamps; not with `password`), "ifUnchanged"?: bool (AutoSave: refuse, writing nothing, if the document's own file was changed or removed by another program since it was opened or saved here)}"#)

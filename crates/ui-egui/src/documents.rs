@@ -77,6 +77,7 @@ impl WordApp {
             crate::dialogs::host::close_all(self, &ctx);
         }
         self.spelling_review = None;
+        self.language_text = None;
         self.restrict = crate::restrict_pane::RestrictPane { open: self.restrict.open, ..Default::default() };
         self.status = None;
         self.change_picture_target = None;

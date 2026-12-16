@@ -3,6 +3,9 @@
 /// reach the app through the framework's host, not through here.
 #[derive(Default)]
 pub struct Services {
+    /// Optional host-supplied offline providers. The normal app uses user-supplied text.
+    pub dictation: Option<Box<dyn lantern_word_engine::language_text::DictationProvider>>,
+    pub translation: Option<Box<dyn lantern_word_engine::language_text::TranslationProvider>>,
     /// Printing: the print job layer over the host's jobs (desktop printers, the browser's print
     /// dialog on the web).
     pub print: Option<lantern::print::spool::Spool>,

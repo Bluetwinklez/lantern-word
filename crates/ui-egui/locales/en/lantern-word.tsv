@@ -8,3 +8,57 @@
 	`value` must be true or false	`value` must be true or false
 	EPUB (*.epub)	EPUB (*.epub)
 	{path} already exists. Choose another name.	{path} already exists. Choose another name.
+	Dictation and translation	Dictation and translation
+	Dictate	Dictate
+	Translate	Translate
+	Transcript	Transcript
+	Translated text	Translated text
+	Target language code	Target language code
+	Preview text	Preview text
+	Use selection	Use selection
+	Use document body	Use document body
+	Selected text	Selected text
+	Document body text	Document body text
+	There is no text in this range.	There is no text in this range.
+	Copy source text	Copy source text
+	Use current caret	Use current caret
+	The document or selection changed. Choose the text or caret again.	The document or selection changed. Choose the text or caret again.
+	No usable text was returned.	No usable text was returned.
+	Text preview	Text preview
+	Copy preview text	Copy preview text
+	To apply text here, use an editable caret or a plain selection within one paragraph.	To apply text here, use an editable caret or a plain selection within one paragraph.
+	Insert transcript	Insert transcript
+	Replace selection with translation	Replace selection with translation
+	Enable Dictate and Translate	Enable Dictate and Translate
+	Paste a transcript in Home › Dictate or paste translated text in Review › Translate. The desktop Translate pane also supports an optional HTTPS endpoint.	Paste a transcript in Home › Dictate or paste translated text in Review › Translate. The desktop Translate pane also supports an optional HTTPS endpoint.
+	Allow network access for this upload first.	Allow network access for this upload first.
+	Enter a full HTTPS URL ending in .docx, without credentials or a query.	Enter a full HTTPS URL ending in .docx, without credentials or a query.
+	Enter a valid username and password, or leave both blank.	Enter a valid username and password, or leave both blank.
+	Could not prepare a DOCX copy of the current document.	Could not prepare a DOCX copy of the current document.
+	Could not start the WebDAV upload.	Could not start the WebDAV upload.
+	The remote file already exists or has changed. Choose a new URL for this copy.	The remote file already exists or has changed. Choose a new URL for this copy.
+	The WebDAV server rejected the upload. Check the URL, credentials and server permissions.	The WebDAV server rejected the upload. Check the URL, credentials and server permissions.
+	The upload could not be confirmed. Check the destination before trying again.	The upload could not be confirmed. Check the destination before trying again.
+	Upload a DOCX copy to your WebDAV server. Each upload needs network permission. Local Save and AutoSave are separate.	Upload a DOCX copy to your WebDAV server. Each upload needs network permission. Local Save and AutoSave are separate.
+	Open or create a document before uploading.	Open or create a document before uploading.
+	Uploading the document copy…	Uploading the document copy…
+	Upload DOCX copy	Upload DOCX copy
+	The copy was uploaded. Further uploads to this URL check the server version.	The copy was uploaded. Further uploads to this URL check the server version.
+	The copy was uploaded. The server supplied no strong version tag, so another upload requires a new URL.	The copy was uploaded. The server supplied no strong version tag, so another upload requires a new URL.
+	WebDAV document URL	WebDAV document URL
+	WebDAV username	WebDAV username
+	WebDAV password	WebDAV password
+	Allow this upload over the network	Allow this upload over the network
+	WebDAV	WebDAV
+	WebDAV uploads are available in the desktop app. Save a local copy to share it from your browser.	WebDAV uploads are available in the desktop app. Save a local copy to share it from your browser.
+	Document to upload: {name}	Document to upload: {name}
+	Finish editing comments before uploading the document.	Finish editing comments before uploading the document.
+	Enter the full HTTPS translation endpoint URL, without credentials or a query.	Enter the full HTTPS translation endpoint URL, without credentials or a query.
+	Enter a language code such as fr or pt-BR.	Enter a language code such as fr or pt-BR.
+	The translation service did not return a usable response.	The translation service did not return a usable response.
+	Enable network translation for this pane	Enable network translation for this pane
+	Waiting for the translation service…	Waiting for the translation service…
+	Sending text shares the selected range or document body with the server at this URL.	Sending text shares the selected range or document body with the server at this URL.
+	HTTPS translation endpoint URL	HTTPS translation endpoint URL
+	This text is too large for a single request. Select a smaller range.	This text is too large for a single request. Select a smaller range.
+	Send text for translation	Send text for translation

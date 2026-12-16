@@ -56,6 +56,7 @@ pub enum Pane {
     FormatShape,
     RestrictEditing,
     Proofing,
+    LanguageText,
     Comments,
 }
 
@@ -72,6 +73,7 @@ impl Pane {
             Self::FormatShape => "Format Shape",
             Self::RestrictEditing => "Restrict Editing",
             Self::Proofing => "Proofing",
+            Self::LanguageText => "Dictation and translation",
             Self::Comments => "Comments",
         }
     }
@@ -90,6 +92,7 @@ impl Pane {
             Self::FormatShape => (PaneEdge::End, 280.0),
             Self::RestrictEditing => (PaneEdge::End, 270.0),
             Self::Proofing => (PaneEdge::End, 400.0),
+            Self::LanguageText => (PaneEdge::End, 360.0),
             Self::Comments => (PaneEdge::End, 290.0),
         }
     }
@@ -123,11 +126,12 @@ impl Pane {
             Self::FormatShape => "formatShape",
             Self::RestrictEditing => "restrictEditing",
             Self::Proofing => "proofing",
+            Self::LanguageText => "languageText",
             Self::Comments => "comments",
         }
     }
 
-    const ALL: [Self; 11] = [
+    const ALL: [Self; 12] = [
         Self::SmartArtText,
         Self::Navigation,
         Self::Clipboard,
@@ -138,6 +142,7 @@ impl Pane {
         Self::FormatShape,
         Self::RestrictEditing,
         Self::Proofing,
+        Self::LanguageText,
         Self::Comments,
     ];
 
@@ -157,7 +162,7 @@ impl Pane {
             Self::AltText => Some("view.altTextPane"),
             Self::FormatShape => Some("view.formatShapePane"),
             Self::Comments => Some("view.commentsPane"),
-            Self::RestrictEditing | Self::Proofing => None,
+            Self::RestrictEditing | Self::Proofing | Self::LanguageText => None,
         }
     }
 }
@@ -175,6 +180,7 @@ fn pane_body(app: &mut WordApp, ui: &mut Ui, pane: Pane) {
         Pane::FormatShape => crate::format_shape::pane(app, ui),
         Pane::RestrictEditing => crate::restrict_pane::show(app, ui),
         Pane::Proofing => crate::proofing_pane::show(app, ui),
+        Pane::LanguageText => crate::language_text::show(app, ui),
         Pane::Comments => comments(app, ui),
     }
 }

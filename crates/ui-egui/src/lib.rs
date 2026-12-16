@@ -46,12 +46,15 @@ pub mod equation_tab;
 pub mod file_dialogs;
 pub mod font_download;
 pub mod format_shape;
+#[cfg(not(target_arch = "wasm32"))]
+mod https;
 pub mod i18n;
 pub mod icons;
 pub mod ink;
 pub mod keys;
 pub mod keytips;
 pub(crate) mod language_packs;
+mod language_text;
 mod local_time;
 pub mod md_source;
 pub mod mini_toolbar;
@@ -79,8 +82,12 @@ pub mod table_mouse;
 pub mod table_pen;
 pub mod table_resize;
 pub mod theme;
+#[cfg(not(target_arch = "wasm32"))]
+mod translation_endpoint;
 mod undo_marks;
 pub mod updates_ui;
+#[cfg(not(target_arch = "wasm32"))]
+mod webdav;
 pub mod widgets;
 pub mod window_geometry;
 mod window_ui;
@@ -435,6 +442,7 @@ pub struct WordApp {
     pub(crate) restrict: restrict_pane::RestrictPane,
     /// The language-aware spelling and grammar task pane.
     pub spelling_review: Option<proofing_pane::SpellingForm>,
+    pub(crate) language_text: Option<language_text::TextPane>,
     /// The status bar's message, until its `until` passes.
     pub(crate) status: Option<Status>,
     /// The latest formatting shortcut announcement for the active window.
@@ -457,6 +465,8 @@ pub struct WordApp {
     pub(crate) ribbon_dropped: bool,
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub(crate) updates_rt: updates_ui::Runtime,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) webdav: webdav::WebDav,
     /// The documents (by id) the missing-fonts download box has been considered for
     /// ([`font_download::tick`]), in every window.
     pub(crate) font_notice_seen: Vec<u64>,
