@@ -8,11 +8,15 @@
 //! closes the shown one, and quitting asks about every document with unsaved changes, one after
 //! another, each in its window.
 
+use std::borrow::Cow;
+
 use serde_json::{Value, json};
 use lantern_word_engine::DocInfo;
 
-use lantern::ui::contract::Show as _;
+use lantern::behavior::{SelectionChange, keyed};
+use lantern::ui::contract::{CollectionEvent, Props as _, Show as _, ShowCollection as _};
 use lantern::ui::menu::MenuItem;
+use lantern::ui::tabs::{Tab, TabStrip};
 
 use crate::{WordApp, panes};
 
@@ -286,7 +290,7 @@ pub(crate) fn switch_windows_menu(ui: &mut egui::Ui, app: &mut WordApp) {
     let entries: Vec<(u64, String, bool)> = if native {
         app.switch_windows_entries()
     } else {
-        app.session.documents().into_iter().map(|d| (d.id, format!("{}{}", display_title(&d), if d.dirty { " •" } else { "" }), d.active)).collect()
+        app.document_menu_entries()
     };
     for (key, label, current) in entries {
         if MenuItem::new(label).radio_mark(current).show(ui).ran {
@@ -296,6 +300,33 @@ pub(crate) fn switch_windows_menu(ui: &mut egui::Ui, app: &mut WordApp) {
                 let _ = app.run("view.switchWindows", json!({"id": key}));
             }
         }
+    }
+}
+
+/// The document tabs use the same IDs and switch command as View › Switch Windows.
+pub(crate) fn tab_strip(ui: &mut egui::Ui, app: &mut WordApp) {
+    let entries = app.document_menu_entries();
+    let labels: std::collections::HashMap<_, _> = entries.iter().map(|(id, label, _)| (*id, label.as_str())).collect();
+    let source = keyed(entries.as_slice(), |entry: &(u64, String, bool)| entry.0).with_text(|entry| Cow::Borrowed(entry.1.as_str()));
+    let active = app.session.document_id();
+    let out = TabStrip::new(tl!("Document tabs").to_owned())
+        .shown(active)
+        .show_items(ui, &source, &mut |id, _| Tab::new(labels.get(id).copied().unwrap_or_default().to_owned()).closable(true));
+    if ui.is_sizing_pass() {
+        return;
+    }
+    if let Some(&id) = out.closed.first() {
+        if (id == active || app.run("view.switchWindows", json!({"id": id})).is_ok()) && app.session.document_id() == id {
+            let _ = app.run("file.close", json!({}));
+        }
+        return;
+    }
+    let selected = out.response.events.iter().rev().find_map(|event| match event {
+        CollectionEvent::Selection { change: SelectionChange::Set(ids), .. } => ids.last().copied(),
+        _ => None,
+    });
+    if let Some(id) = out.picked.or(selected).filter(|&id| id != active) {
+        let _ = app.run("view.switchWindows", json!({"id": id}));
     }
 }
 
@@ -331,6 +362,37 @@ mod tests {
     fn prompt(a: &WordApp) -> Option<lantern::ui::dialog::DialogId> {
         let id = a.closing.as_ref().and_then(|c| c.prompt)?;
         a.dialog_host.open_dialogs().into_iter().find(|d| d.id == id).map(|d| d.id)
+    }
+
+    #[test]
+    fn document_tabs_switch_by_id_in_one_window_and_keep_document_state() {
+        use egui::accesskit::Role;
+        use egui_kittest::kittest::Queryable;
+
+        let mut a = app();
+        a.ui.language = "en".into();
+        a.windows.start_with_document_tabs(true);
+        a.run("text.insert", json!({"text": "First draft"})).unwrap();
+        let first = a.session.document_id();
+        a.run("file.new", json!({})).unwrap();
+        let second = a.session.document_id();
+        assert_ne!(first, second);
+        let mut h = harness(a);
+        crate::test_harness::frames(&mut h, 2);
+        assert_eq!(h.state().window_count(), 1);
+        h.get_by_role_and_label(Role::Tab, "Document1 •").click();
+        crate::test_harness::frames(&mut h, 2);
+        assert_eq!(h.state().session.document_id(), first);
+        assert_eq!(text(h.state()), "First draft");
+        let entries: Vec<_> = h.state().document_menu_entries().into_iter().map(|(id, _, active)| (id, active)).collect();
+        assert_eq!(entries, [(first, true), (second, false)]);
+        h.state_mut().run("file.close", json!({})).unwrap();
+        assert!(prompt(h.state()).is_some());
+        h.state_mut().run("ui.saveChanges", json!({"answer": "dontSave"})).unwrap();
+        crate::test_harness::frames(&mut h, 2);
+        assert_eq!(h.state().session.document_id(), second);
+        assert!(h.query_by_role_and_label(Role::Tab, "Document1 •").is_none());
+        assert!(h.query_by_role_and_label(Role::Tab, "Document2").is_some());
     }
 
     /// Mod+N with text typed opens a second document beside the first; Switch Windows lists both

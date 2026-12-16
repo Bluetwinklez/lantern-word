@@ -1091,6 +1091,15 @@ impl WordApp {
                 }
                 json!({"startScreen": self.ui.start_screen})
             }
+            "ui.documentTabs" => {
+                match p.get("value") {
+                    None => {}
+                    Some(Value::Bool(on)) => self.ui.document_tabs = *on,
+                    Some(_) => return Some(Err(tl!("`value` must be true or false").into())),
+                }
+                let active = self.windows.document_tabs();
+                json!({"documentTabs": self.ui.document_tabs, "active": active, "restartRequired": self.ui.document_tabs != active})
+            }
             "ui.recentRemove" => {
                 // Backstage ▸ Home/Open ▸ Recent: take one document off the list (Word's context
                 // menu Remove). The path must be an entry that is on the list (#2716).
@@ -1472,6 +1481,7 @@ pub(crate) fn works_without_document(id: &str) -> bool {
             | "ui.discord"
             | "ui.caretAnimation"
             | "ui.startScreen"
+            | "ui.documentTabs"
             | "ui.citations.provider"
             | "ui.recentRemove"
             | "ui.recentClear"

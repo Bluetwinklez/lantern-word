@@ -106,10 +106,17 @@ impl Window {
 struct WindowMenuCache {
     lang: crate::i18n::Lang,
     membership: Vec<(WindowId, u64)>,
-    documents: HashMap<u64, (DocumentTitle<'static>, bool)>,
+    documents: HashMap<u64, CachedDocument>,
     indices: HashMap<WindowId, usize>,
     menu: WindowMenu,
     labels: Vec<String>,
+}
+
+struct CachedDocument {
+    source: DocumentTitle<'static>,
+    dirty: bool,
+    name: String,
+    label: String,
 }
 
 impl WindowMenuCache {
@@ -119,7 +126,7 @@ impl WindowMenuCache {
         }
         let mut count = 0;
         for (id, title, dirty) in session.document_titles() {
-            if !self.documents.get(&id).is_some_and(|(old, was_dirty)| *was_dirty == dirty && *old == title) {
+            if !self.documents.get(&id).is_some_and(|old| old.dirty == dirty && old.source == title) {
                 return false;
             }
             count += 1;
@@ -129,14 +136,18 @@ impl WindowMenuCache {
 
     fn new(windows: &WindowList<Window>, session: &lantern_word_engine::Session, lang: crate::i18n::Lang) -> Self {
         let membership = windows.iter().map(|(id, w)| (id, w.doc)).collect();
-        let documents: HashMap<_, _> = session.document_titles().map(|(id, title, dirty)| (id, (title.into_owned(), dirty))).collect();
+        let documents: HashMap<_, _> = session
+            .document_titles()
+            .map(|(id, source, dirty)| {
+                let name = documents::display_title_text(&source.english(), matches!(source, DocumentTitle::File(_)));
+                let label = format!("{name}{}", if dirty { " •" } else { "" });
+                (id, CachedDocument { source: source.into_owned(), dirty, name, label })
+            })
+            .collect();
         // The cache uses the menu's title and dirty data. The selection mark is derived from
         // the shown window when returning entries, so focus alone never rebuilds the menu.
         let menu = WindowMenu::new(windows, |_, w| {
-            let (name, dirty) = documents.get(&w.doc).map_or_else(
-                || (String::new(), false),
-                |(source, dirty)| (documents::display_title_text(&source.english(), matches!(source, DocumentTitle::File(_))), *dirty),
-            );
+            let (name, dirty) = documents.get(&w.doc).map_or_else(|| (String::new(), false), |doc| (doc.name.clone(), doc.dirty));
             Document { key: w.doc, name, dirty }
         });
         let indices = menu.entries().iter().enumerate().map(|(index, entry)| (entry.id, index)).collect();
@@ -147,8 +158,9 @@ impl WindowMenuCache {
 
 /// The app's windows. See the module documentation.
 pub struct Windows {
-    /// Separate native windows (desktop). Off, one window shows every document in turn (web).
+    /// Separate native windows. Off, one window shows every document in turn.
     native: bool,
+    document_tabs: bool,
     /// Every window, in opening and focus order.
     list: WindowList<Window>,
     menu: RefCell<Option<Arc<WindowMenuCache>>>,
@@ -177,6 +189,7 @@ impl Windows {
         let id = list.open(Window::new(doc, None, None, false));
         Windows {
             native: cfg!(not(target_arch = "wasm32")),
+            document_tabs: false,
             list,
             menu: RefCell::new(None),
             root: id,
@@ -191,6 +204,15 @@ impl Windows {
     /// Whether documents get native windows of their own.
     pub(crate) fn native(&self) -> bool {
         self.native
+    }
+
+    pub(crate) fn start_with_document_tabs(&mut self, enabled: bool) {
+        self.document_tabs = enabled;
+        self.native = !enabled && cfg!(not(target_arch = "wasm32"));
+    }
+
+    pub(crate) fn document_tabs(&self) -> bool {
+        self.document_tabs
     }
 
     /// One window for every document, as in the web app.
@@ -290,7 +312,15 @@ impl WordApp {
 
     /// The viewport of the window with key `key` (the number `ui.inspect` windows gives: `current`, `others[].id`): `None` when there is no such window or its OS window isn't open yet.
     pub fn window_viewport(&self, key: u64) -> Option<ViewportId> {
-        let ctx = self.ctx.as_ref().filter(|ctx| self.windows.native && WindowHost::of(ctx).opens_windows())?;
+        let ctx = self.ctx.as_ref()?;
+        // The visible root can still parent a file picker when the backend cannot open a new
+        // child viewport, for example over a maximized Wayland window.
+        if self.windows.document_tabs && cfg!(not(target_arch = "wasm32")) && !windowless_root(ctx) {
+            return (key == self.windows.root_key()).then_some(ViewportId::ROOT);
+        }
+        if !self.windows.native || !WindowHost::of(ctx).opens_windows() {
+            return None;
+        }
         self.windows.viewport(ctx, key)
     }
 
@@ -584,6 +614,17 @@ impl WordApp {
         let shown = self.windows.shown;
         let cache = self.window_menu();
         cache.menu.entries().iter().zip(&cache.labels).map(|(e, label)| (e.id.get(), label.clone(), e.id == shown)).collect()
+    }
+
+    /// The single-window menu and tab strip share the cached labels, indexed by document ID.
+    pub(crate) fn document_menu_entries(&self) -> Vec<(u64, String, bool)> {
+        let active = self.session.document_id();
+        let cache = self.window_menu();
+        self.session
+            .document_ids()
+            .iter()
+            .filter_map(|&id| cache.documents.get(&id).map(|doc| (id, doc.label.clone(), id == active)))
+            .collect()
     }
 
     /// Bring window `key` to the front and make it the active one, with its document.

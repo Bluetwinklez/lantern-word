@@ -4900,6 +4900,53 @@ fn accessible_export_title_prefers_the_document_title_then_a_heading() {
     assert!(raw.contains("Annual Report") && raw.contains("<pdfuaid:part>1</pdfuaid:part>"));
 }
 
+#[test]
+fn accessible_export_groups_footnote_and_endnote_content_under_distinct_notes() {
+    use hayro_syntax::object::{Dict, Name, Object, String as PdfString};
+    use lantern_word_doc::{PartKind, Pos, para::NoteKind};
+
+    fn collect_notes<'a>(node: Object<'a>, notes: &mut Vec<Dict<'a>>) {
+        match node {
+            Object::Array(a) => a.iter::<Object>().for_each(|child| collect_notes(child, notes)),
+            Object::Dict(d) => {
+                if d.get::<Name>(b"S").is_some_and(|name| name.as_ref() == b"Note") {
+                    notes.push(d);
+                } else if let Some(children) = d.get::<Object>(b"K") {
+                    collect_notes(children, notes);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    let mut doc = Document::from_text("Body with notes");
+    for (part, kind, offset) in [(PartKind::Endnote, NoteKind::Endnote, 8), (PartKind::Footnote, NoteKind::Footnote, 4)] {
+        let blocks = ["First note paragraph.", "Second note paragraph."]
+            .into_iter()
+            .map(|text| para_block(Paragraph::with_text(text, CharProps::default())))
+            .collect();
+        let id = doc.add_part(part, blocks);
+        doc.insert_object(&Pos::body(0, offset), InlineObject::NoteRef { kind, id, custom: String::new() }, &CharProps::default())
+            .unwrap();
+    }
+
+    let bytes = export(&doc, &PdfOptions { pdf_ua: true, ..Default::default() }).unwrap();
+    let pdf = hayro_syntax::Pdf::new(bytes).unwrap();
+    let root = pdf.xref().get::<Dict>(pdf.xref().root_id()).unwrap();
+    let tree = root.get::<Dict>(b"StructTreeRoot").unwrap();
+    let mut notes = Vec::new();
+    collect_notes(tree.get::<Object>(b"K").unwrap(), &mut notes);
+    assert_eq!(notes.len(), 2);
+    for note in &notes {
+        let Some(Object::Array(children)) = note.get::<Object>(b"K") else { panic!("expected two note paragraphs") };
+        let paragraphs: Vec<_> = children.iter::<Dict>().collect();
+        assert_eq!(paragraphs.len(), 2);
+        assert!(paragraphs.iter().all(|p| p.get::<Name>(b"S").is_some_and(|name| name.as_ref() == b"P") && p.get::<Object>(b"K").is_some()));
+    }
+    let id = |note: &Dict<'_>| note.get::<PdfString<'_>>(b"ID").unwrap().as_bytes().to_vec();
+    assert_ne!(id(&notes[0]), id(&notes[1]));
+}
+
 /// PDF/UA combines with PDF/A-2b (both identifications), not with PDF/A-1b; it needs one copy of
 /// each page; a document with no text at all has no title and is refused, saying why.
 #[test]

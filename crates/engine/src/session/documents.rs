@@ -519,6 +519,11 @@ impl Session {
             .collect()
     }
 
+    /// Open document IDs in opening order, without allocating document captions or paths.
+    pub fn document_ids(&self) -> &[u64] {
+        &self.order
+    }
+
     /// The inputs to window captions, including the active document. Order can change as
     /// documents are parked and restored. Reading these inputs needs no title allocation.
     pub fn document_titles(&self) -> impl Iterator<Item = (u64, DocumentTitle<'_>, bool)> + '_ {

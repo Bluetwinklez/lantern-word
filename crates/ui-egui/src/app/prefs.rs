@@ -98,6 +98,7 @@ impl WordApp {
     #[must_use]
     pub fn with_settings(mut self, settings: SharedSettings<Prefs>) -> Self {
         let loaded = settings.lock().get().clone();
+        self.windows.start_with_document_tabs(loaded.document_tabs);
         self.apply_prefs(loaded);
         self.settings = Some(settings);
         self

@@ -118,6 +118,23 @@ fn a_setting_changed_by_command_survives_a_restart() {
     assert!(a.ui.alignment_guides, "a rejected value keeps the setting");
 }
 
+#[test]
+fn document_tabs_are_opt_in_and_take_effect_on_restart() {
+    let dir = store_dir("document-tabs");
+    let mut first = app().with_settings(open(&dir));
+    assert_eq!(first.run("ui.documentTabs", json!({})).unwrap(), json!({"documentTabs": false, "active": false, "restartRequired": false}));
+    let pending = first.run("ui.documentTabs", json!({"value": true})).unwrap();
+    assert_eq!(pending, json!({"documentTabs": true, "active": false, "restartRequired": true}));
+    assert!(first.run("ui.documentTabs", json!({"value": "false"})).is_err());
+    assert!(matches!(first.flush_prefs(), Some(Ok(()))));
+    let mut restarted = app().with_settings(open(&dir));
+    assert_eq!(restarted.run("ui.documentTabs", json!({})).unwrap(), json!({"documentTabs": true, "active": true, "restartRequired": false}));
+    assert!(!restarted.windows.native());
+    let pending = restarted.run("ui.documentTabs", json!({"value": false})).unwrap();
+    assert_eq!(pending, json!({"documentTabs": false, "active": true, "restartRequired": true}));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// #4368: a saved empty user name stays empty; one of only spaces keeps the default.
 #[test]
 fn a_blank_user_name_survives_a_restart() {

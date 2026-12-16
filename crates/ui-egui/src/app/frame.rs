@@ -103,8 +103,10 @@ impl WordApp {
         // The status bar replays on this count; the layout is cached, and the bar reads it anyway.
         self.chrome.page_total = if self.has_document() { self.session.layout().pages.len() } else { 0 };
         let window = self.windows.shown();
-        let stale = |app: &WordApp| app.windows.shown() != window;
+        let document = self.shown_document;
+        let stale = |app: &WordApp| app.windows.shown() != window || (app.windows.document_tabs() && app.shown_document != document);
         let mode = self.screen_mode();
+        let document_tabs = self.windows.document_tabs() && self.has_document() && mode == lantern::ui::shell::ScreenMode::Standard;
         let dropped = self.ribbon_dropped;
         let key = self.windows.window_key();
         let ribbon_out = std::cell::RefCell::new(None);
@@ -115,6 +117,11 @@ impl WordApp {
             .window_title(self.window_title())
             .page(self.ui.backstage, crate::backstage::scope(), |_| None, crate::backstage::show)
             .title_bar(WordApp::title_bar_slot_version, chrome::title_bar::show)
+            .top(Slot::new("documentTabs").size(SlotSize::Content).visible(document_tabs), |_| None, |ui, _, app| {
+                if !stale(app) {
+                    documents::tab_strip(ui, app);
+                }
+            })
             .top(Slot::new("screenBar").screen_bar(), WordApp::screen_bar_slot_version, chrome::screen_bar::show)
             // The ribbon is a tab strip over a group row: its slots are as tall as it is and stack it. A slot of the
             // default size is one options bar high and lays its content in one line, which put the groups beside the

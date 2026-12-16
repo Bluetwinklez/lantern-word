@@ -2,5 +2,9 @@
 	Archival PDF/A-2b (*.pdf)	Archival PDF/A-2b (*.pdf)
 	Archival PDF/A-1b (*.pdf)	Archival PDF/A-1b (*.pdf)
 	Accessible PDF/UA (*.pdf)	Accessible PDF/UA (*.pdf)
+	Document tabs	Document tabs
+	Show open documents in tabs	Show open documents in tabs
+	Takes effect the next time you start Lantern Word.	Takes effect the next time you start Lantern Word.
+	`value` must be true or false	`value` must be true or false
 	EPUB (*.epub)	EPUB (*.epub)
 	{path} already exists. Choose another name.	{path} already exists. Choose another name.

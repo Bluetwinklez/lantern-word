@@ -884,10 +884,10 @@ fn main() -> eframe::Result {
     let noticed_for_exit = unclean_notice_shown.clone();
     let noticed_in_window = unclean_notice_shown.clone();
     let exit_settings = settings.clone();
-    // The root window is never shown (ADR 0001): eframe runs a windowless root and every document is a child
-    // window. X11, XWayland and BSD on X11 cannot, so they keep the visible root (the ADR's amendment). The mode
-    // is read by the app creator, which runs once the mode is settled.
-    let windowless = Arc::new(std::sync::atomic::AtomicBool::new(!x11));
+    // Each document gets a child window under a windowless root (ADR 0001). Tabbed mode and
+    // X11 keep a visible root. The app creator reads the final mode after backend fallback.
+    let document_tabs = settings.lock().get().document_tabs;
+    let windowless = Arc::new(std::sync::atomic::AtomicBool::new(!x11 && !document_tabs));
     let windowless_in_app = windowless.clone();
     let creator: eframe::AppCreator<'static> = Box::new(move |cc| {
         let ctx = cc.egui_ctx.clone();

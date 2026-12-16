@@ -60,6 +60,7 @@ pub(crate) enum Role<'a> {
 enum StructNode {
     Leaf(TagGroup),
     Table(TableNode),
+    Note { story: StoryRef, children: Vec<StructNode> },
 }
 
 struct TableNode {
@@ -81,14 +82,23 @@ struct CellNode {
 }
 
 /// Build the PDF structure tree, nesting table cell entries under `Table` -> `TR` -> `TH` / `TD`.
-pub(crate) fn build_tag_tree(doc: &Document, tags: Vec<TagEntry>) -> TagTree {
+pub(crate) fn build_tag_tree(doc: &Document, tags: Vec<TagEntry>, pdf_ua: bool) -> TagTree {
     let mut roots = Vec::new();
     for e in tags {
         let group = (!e.children.is_empty()).then(|| TagGroup::with_children(e.kind, e.children));
+        let nodes = if pdf_ua
+            && let Some((story @ StoryRef::Part(id), path)) = &e.source
+            && (group.is_some() || path.0.len() >= 4)
+            && doc.parts.get(id).is_some_and(|p| matches!(p.kind, lantern_word_doc::PartKind::Footnote | lantern_word_doc::PartKind::Endnote))
+        {
+            note_children(&mut roots, *story)
+        } else {
+            &mut roots
+        };
         match (e.source, group) {
             // A blank cell still gets its TD/TH, so the row keeps every column's position.
-            (Some((story, path)), group) if path.0.len() >= 4 => insert_into_nodes(&mut roots, story, &path, e.at.0, group),
-            (_, Some(group)) => roots.push(StructNode::Leaf(group)),
+            (Some((story, path)), group) if path.0.len() >= 4 => insert_into_nodes(nodes, story, &path, e.at.0, group),
+            (_, Some(group)) => nodes.push(StructNode::Leaf(group)),
             _ => {}
         }
     }
@@ -107,6 +117,18 @@ pub(crate) fn build_tag_tree(doc: &Document, tags: Vec<TagEntry>) -> TagTree {
     tree
 }
 
+/// Keep consecutive content from one note together. An interruption in reading order
+/// (such as a footer link between two pages of a note) starts a new Note element.
+fn note_children(roots: &mut Vec<StructNode>, story: StoryRef) -> &mut Vec<StructNode> {
+    if !matches!(roots.last(), Some(StructNode::Note { story: previous, .. }) if *previous == story) {
+        roots.push(StructNode::Note { story, children: Vec::new() });
+    }
+    match roots.last_mut() {
+        Some(StructNode::Note { children, .. }) => children,
+        _ => unreachable!("the last node is the note"),
+    }
+}
+
 /// The parts of tables split across pages, met in reading order.
 #[derive(Default)]
 struct Parts {
@@ -119,7 +141,14 @@ struct Parts {
 /// `copy`: inside a repeated header row, drawn whole again on a later page, so not a part.
 fn part_starts(doc: &Document, nodes: &[StructNode], copy: bool, parts: &mut Parts) {
     for node in nodes {
-        let StructNode::Table(t) = node else { continue };
+        let t = match node {
+            StructNode::Table(t) => t,
+            StructNode::Note { children, .. } => {
+                part_starts(doc, children, copy, parts);
+                continue;
+            }
+            StructNode::Leaf(_) => continue,
+        };
         let key = (t.story, t.path.clone());
         let later = !parts.seen.insert(key.clone());
         // A part starts at its first body row: header rows repeat at the top of each page.
@@ -194,6 +223,10 @@ fn insert_into_nodes(mut nodes: &mut Vec<StructNode>, story: StoryRef, path: &Do
 fn into_tag_group(doc: &Document, node: StructNode, copy: bool, parts: &mut Parts) -> TagGroup {
     match node {
         StructNode::Leaf(g) => g,
+        StructNode::Note { children, .. } => TagGroup::with_children(
+            Tag::Note,
+            children.into_iter().map(|node| Node::Group(into_tag_group(doc, node, copy, parts))).collect(),
+        ),
         StructNode::Table(t) => {
             let doc_table = doc.table(t.story, &t.path);
             // Only the unbroken run of header rows at the top of the table are headers, as layout

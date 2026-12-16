@@ -34,7 +34,7 @@ commands:
                   (stops at first failure)
   corpus [--download]
                   show where test corpora live; --download fetches PngSuite into corpus/pngsuite
-  docx-corpus --dir <path> [--out <report.json>] [--all-pages] [--timeout <secs>] [--cli <path>]
+  docx-corpus --dir <path> [--check] [--out <report.json>] [--all-pages] [--timeout <secs>] [--cli <path>]
                   open, render and round-trip every .docx under a local corpus; writes JSON + Markdown
                   (--all-pages renders every page; --cli uses an existing lantern-word-cli;
                   `docx-corpus --help` lists all options)
@@ -61,7 +61,7 @@ fn main() -> ExitCode {
         Some("language") => cmd_language(),
         Some("ci") => cmd_ci(),
         Some("corpus") => cmd_corpus(rest.contains(&"--download")),
-        Some("docx-corpus") => docx_corpus::run(&rest),
+        Some("docx-corpus") => return exit(docx_corpus::run(&rest)),
         Some("stats") => stats::run(&root(), rest.contains(&"--exact")),
         Some("parity") => parity::run(&root()),
         Some("ico") => ico::run(&rest),
@@ -73,8 +73,12 @@ fn main() -> ExitCode {
         }
         Some(other) => Err(format!("unknown command `{other}`\n\n{USAGE}")),
     };
+    exit(result.map(|()| ExitCode::SUCCESS))
+}
+
+fn exit(result: Result<ExitCode, String>) -> ExitCode {
     match result {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(status) => status,
         Err(e) => {
             eprintln!("error: {e}");
             ExitCode::FAILURE

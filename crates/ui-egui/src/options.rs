@@ -261,6 +261,7 @@ impl<'a> OptionsModel<'a> {
                 ("general.showSupport", Bool(ui.show_discord)),
                 ("general.fontDownloadNotice", Bool(ui.font_download_notice)),
                 ("general.startScreen", Bool(ui.start_screen)),
+                ("general.documentTabs", Bool(ui.document_tabs)),
                 ("general.initials", Text(String::new())),
             ],
             "display" => vec![
@@ -370,9 +371,13 @@ impl PreferencesModel for OptionsModel<'_> {
                 ),
                 GroupSpec::new(
                     Some(tl!("Start-up")),
-                    vec![b("general.startScreen", tl!("Show the Start screen when Lantern Word starts"), app.ui.start_screen).help(tl!(
-                        "On: Lantern Word opens on File › Home, with a blank document, the templates and your recent documents. Off: it opens a blank document."
-                    ))],
+                    vec![
+                        b("general.startScreen", tl!("Show the Start screen when Lantern Word starts"), app.ui.start_screen).help(tl!(
+                            "On: Lantern Word opens on File › Home, with a blank document, the templates and your recent documents. Off: it opens a blank document."
+                        )),
+                        b("general.documentTabs", tl!("Show open documents in tabs"), app.ui.document_tabs)
+                            .help(tl!("Takes effect the next time you start Lantern Word.")),
+                    ],
                 ),
                 GroupSpec::new(
                     Some(tl!("Personalize")),
@@ -671,6 +676,7 @@ impl PreferencesModel for OptionsModel<'_> {
             ("general.fontDownloadNotice", Bool(v)) => self.app.ui.font_download_notice = v,
             ("general.darkPage", Bool(v)) => self.run("view.darkMode", json!({"value": v})),
             ("general.startScreen", Bool(v)) => self.run("ui.startScreen", json!({"value": v})),
+            ("general.documentTabs", Bool(v)) => self.run("ui.documentTabs", json!({"value": v})),
             ("general.userName", Text(t)) => {
                 if !lantern_word_engine::cmd::protect::enforced(&self.app.session.doc) {
                     self.app.session.author = t;

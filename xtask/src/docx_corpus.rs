@@ -1,5 +1,5 @@
 // Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE.
-//! `cargo xtask docx-corpus --dir <path> [--out <report.json>]`: an opt-in, reproducible
+//! `cargo xtask docx-corpus --dir <path> [--check] [--out <report.json>]`: an opt-in, reproducible
 //! DOCX corpus runner.
 //!
 //! Every `.docx` under `--dir` is opened and inspected in a child `lantern-word-cli` process with a
@@ -15,7 +15,7 @@ use std::ffi::OsString;
 use std::fs;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, ExitCode, Stdio};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -38,7 +38,7 @@ const OUTPUT_GRACE: Duration = Duration::from_secs(10);
 const KILL_GRACE: Duration = Duration::from_secs(2);
 
 const USAGE: &str = "\
-usage: cargo xtask docx-corpus --dir <path> [--out <report.json>] [options]
+usage: cargo xtask docx-corpus --dir <path> [--check] [--out <report.json>] [options]
 
 Run every .docx under DIR through open/inspect, render, save, reopen and text/page compare.
 The corpus is local only (never committed); see corpus/docx/README.md.
@@ -54,24 +54,30 @@ options:
   -h, --help         this help
 ";
 
-pub fn run(args: &[&str]) -> Result<(), String> {
+pub fn run(args: &[&str]) -> Result<ExitCode, String> {
     if args.iter().any(|a| *a == "-h" || *a == "--help") {
         print!("{USAGE}");
-        return Ok(());
+        return Ok(ExitCode::SUCCESS);
     }
     let opts = Options::parse(args)?;
-    let out = opts.out.clone();
     let cli = ProcessCli { program: resolve_cli(opts.cli.as_deref())? };
-    let Some(report) = execute(&opts, &cli)? else {
-        return Ok(());
+    run_report(&opts, &cli)
+}
+
+fn run_report(opts: &Options, cli: &dyn Cli) -> Result<ExitCode, String> {
+    let Some(report) = execute(opts, cli)? else {
+        return Ok(if opts.check { ExitCode::FAILURE } else { ExitCode::SUCCESS });
     };
-    write_outputs(&out, &report)
+    write_outputs(&opts.out, &report)?;
+    let failed = opts.check && (report.totals.files == 0 || report.totals.failed > 0);
+    Ok(if failed { ExitCode::FAILURE } else { ExitCode::SUCCESS })
 }
 
 struct Options {
     dir: PathBuf,
     out: PathBuf,
     all_pages: bool,
+    check: bool,
     timeout: Duration,
     cli: Option<PathBuf>,
 }
@@ -81,6 +87,7 @@ impl Options {
         let mut dir = None;
         let mut out = None;
         let mut all_pages = false;
+        let mut check = false;
         let mut timeout_secs = DEFAULT_TIMEOUT_SECS;
         let mut cli = None;
         let mut it = args.iter().copied();
@@ -89,6 +96,7 @@ impl Options {
                 "--dir" => dir = Some(PathBuf::from(it.next().ok_or("--dir requires a path")?)),
                 "--out" => out = Some(PathBuf::from(it.next().ok_or("--out requires a path")?)),
                 "--all-pages" => all_pages = true,
+                "--check" => check = true,
                 "--timeout" => {
                     let value = it.next().ok_or("--timeout requires seconds")?;
                     timeout_secs = value.parse::<u64>().map_err(|_| format!("--timeout `{value}` is not a whole number of seconds"))?;
@@ -107,7 +115,7 @@ impl Options {
         if name.len() > ".md".len() && name.ends_with(".md") {
             return Err(format!("--out `{}` ends in .md, the summary's own extension; use a .json path", out.display()));
         }
-        Ok(Self { dir, out, all_pages, timeout: Duration::from_secs(timeout_secs), cli })
+        Ok(Self { dir, out, all_pages, check, timeout: Duration::from_secs(timeout_secs), cli })
     }
 }
 
@@ -844,7 +852,7 @@ mod tests {
     }
 
     fn opts(dir: PathBuf, out: PathBuf) -> Options {
-        Options { dir, out, all_pages: false, timeout: Duration::from_secs(5), cli: None }
+        Options { dir, out, all_pages: false, check: false, timeout: Duration::from_secs(5), cli: None }
     }
 
     /// The summary goes to the report path with an .md extension, so a report path that already
@@ -988,6 +996,35 @@ mod tests {
         let report = execute(&opts(dir, out), &cli).unwrap();
         assert!(report.is_none());
         assert!(cli.calls.borrow().is_empty());
+    }
+
+    #[test]
+    fn corpus_check_requires_input_and_keeps_reports_on_failure() {
+        let dir = temp_case("gate");
+        let corpus = dir.join("input");
+        let report = dir.join("report.json");
+        let strict = Options::parse(&["--dir", corpus.to_str().unwrap(), "--out", report.to_str().unwrap(), "--check"]).unwrap();
+        let cli = FakeCli::new();
+        assert_eq!(run_report(&strict, &cli).unwrap(), ExitCode::FAILURE);
+        assert!(!report.exists());
+
+        fs::create_dir(&corpus).unwrap();
+        assert_eq!(run_report(&strict, &cli).unwrap(), ExitCode::FAILURE);
+        assert!(cli.calls.borrow().is_empty());
+        assert!(report.is_file());
+
+        fs::write(corpus.join("good.docx"), b"PK\x03\x04synthetic").unwrap();
+        assert_eq!(run_report(&strict, &cli).unwrap(), ExitCode::SUCCESS);
+        let mismatched = FakeCli { copy_text: "Changed\n", ..FakeCli::new() };
+        assert_eq!(run_report(&strict, &mismatched).unwrap(), ExitCode::FAILURE);
+        let written: Value = serde_json::from_slice(&fs::read(&report).unwrap()).unwrap();
+        assert_eq!(written["failures"]["text_mismatch"], 1);
+        assert!(report.with_extension("md").is_file());
+
+        fs::write(corpus.join("bad.docx"), b"not a zip").unwrap();
+        assert_eq!(run_report(&strict, &cli).unwrap(), ExitCode::FAILURE);
+        assert_eq!(run_report(&opts(corpus, report), &cli).unwrap(), ExitCode::SUCCESS);
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -674,6 +674,71 @@ fn mark(d: &mut Document, path: &Path, off: usize, name: &str) {
     d.para_mut(StoryRef::Body, path).unwrap().insert_object(off, InlineObject::BookmarkStart { name: name.into() }, &Default::default()).unwrap();
 }
 
+/// A baseline for resuming pagination after an edit. Earlier field results depend on the
+/// final page count and the location of a bookmark beyond the edit.
+#[test]
+fn edited_pagination_with_warm_cache_matches_a_fresh_layout() {
+    use lantern_word_doc::para::{Anchor, Float, Wrap};
+
+    let mut doc = super::pagination_fixture_document(&"Text for a page.\n".repeat(60));
+    doc.para_mut(StoryRef::Body, &Path::top(21)).unwrap().props.keep_next = Some(true);
+    let float = Float { wrap: Wrap::Square, h_rel: Anchor::Column, v_rel: Anchor::Paragraph, ..Default::default() };
+    doc.insert_object(&Pos::body(22, 0), super::rect_shape(100.0, 40.0, float), &Default::default()).unwrap();
+    let note = super::footnote(&mut doc, &Pos::body(40, 4), "A note whose reference moves after the edit.");
+    mark(&mut doc, &Path::top(50), 0, "End");
+    page_ref_footer(&mut doc, &["End"]);
+    let field = InlineObject::Field {
+        instr: "NUMPAGES".into(),
+        result: "9".into(),
+        locked: false,
+        dirty: false,
+        code: false,
+        form: String::new(),
+    };
+    doc.insert_object(&Pos::body(0, 0), field, &Default::default()).unwrap();
+
+    let opts = LayoutOptions::default();
+    let mut cache = LayoutCache::new();
+    let before = layout(&doc, &mut cache, &opts);
+    doc.insert_text(&Pos::body(22, 0), &"Inserted text in the middle. ".repeat(300), &Default::default()).unwrap();
+    let warm = layout(&doc, &mut cache, &opts);
+    let cold = layout(&doc, &mut LayoutCache::new(), &opts);
+    assert!(warm.pages.len() > before.pages.len(), "the edit must change the page count");
+    assert!(warm.index.contains_key(&(StoryRef::Part(note), Path::top(0))), "the footnote is laid out");
+    assert!(warm.pages.iter().any(|page| !super::shapes(&page.items).is_empty()), "the wrapping float is laid out");
+    assert_eq!(warm.index, cold.index);
+    assert_eq!(warm.pages.len(), cold.pages.len());
+    assert_eq!(footer_shown(&warm), footer_shown(&cold));
+
+    for (cached, fresh) in warm.pages.iter().zip(&cold.pages) {
+        assert_eq!((cached.number, cached.first_block), (fresh.number, fresh.first_block));
+        assert_eq!(cached.reading, fresh.reading);
+        let shape_bounds = |items: &[Placed]| {
+            super::shapes(items).into_iter().map(|r| [r.x, r.y, r.w, r.h].map(f32::to_bits)).collect::<Vec<_>>()
+        };
+        assert_eq!(shape_bounds(&cached.items), shape_bounds(&fresh.items));
+        for (cached_items, fresh_items) in [(&cached.items, &fresh.items), (&cached.footer, &fresh.footer)] {
+            assert_eq!(cached_items.len(), fresh_items.len());
+            for (cached_item, fresh_item) in cached_items.iter().zip(fresh_items) {
+                assert_eq!(std::mem::discriminant(cached_item), std::mem::discriminant(fresh_item));
+                if let (
+                    Placed::Lines { para: a, l0: a0, l1: a1, x: ax, y: ay, .. },
+                    Placed::Lines { para: b, l0: b0, l1: b1, x: bx, y: by, .. },
+                ) = (cached_item, fresh_item)
+                {
+                    assert_eq!((a0, a1, ax.to_bits(), ay.to_bits()), (b0, b1, bx.to_bits(), by.to_bits()));
+                    assert_eq!(a.shown, b.shown);
+                    for (left, right) in a.lines[*a0..*a1].iter().zip(&b.lines[*b0..*b1]) {
+                        let line = |l: &crate::para::Line| (l.start, l.stop, [l.top, l.height, l.baseline, l.left, l.right].map(f32::to_bits));
+                        assert_eq!(line(left), line(right));
+                        assert!(left.xs.iter().map(|x| x.to_bits()).eq(right.xs.iter().map(|x| x.to_bits())));
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// Bookmarks in the second half of a paragraph split over two pages, in a table cell and in a
 /// section numbered in roman numerals are found on the page and in the format they land in.
 #[test]

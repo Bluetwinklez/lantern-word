@@ -463,7 +463,7 @@ impl Exporter<'_> {
         let mut tags = std::mem::take(&mut self.tags);
         tags.sort_by_key(|e| e.at);
         self.tag_index.clear();
-        build_tag_tree(self.doc, tags)
+        build_tag_tree(self.doc, tags, self.opts.pdf_ua)
     }
 
     /// The watermark text stretched over its box (Word's `v:textpath fitshape`): its advance across

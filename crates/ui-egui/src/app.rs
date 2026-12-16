@@ -488,7 +488,8 @@ impl WordApp {
             return;
         }
         let window = self.windows.shown();
-        let moved = |app: &WordApp| app.windows.shown() != window;
+        let document = self.shown_document;
+        let moved = |app: &WordApp| app.windows.shown() != window || (app.windows.document_tabs() && app.shown_document != document);
         let t0 = monotonic_ms();
         let ctx = ui.ctx().clone();
         self.escape_free = self.dialog_host.is_empty()
