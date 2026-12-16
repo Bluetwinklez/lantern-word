@@ -1,0 +1,5 @@
+# Context, source and translation, as in the shared catalog.
+	Archival PDF/A-2b (*.pdf)	Archival PDF/A-2b (*.pdf)
+	Archival PDF/A-1b (*.pdf)	Archival PDF/A-1b (*.pdf)
+	EPUB (*.epub)	EPUB (*.epub)
+	{path} already exists. Choose another name.	{path} already exists. Choose another name.

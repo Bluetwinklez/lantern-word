@@ -8826,6 +8826,8 @@ dependencies = [
  "encoding_rs",
  "log",
  "proptest",
+ "roxmltree",
+ "sha2 0.11.1",
  "lantern-word-doc",
  "lantern-word-docx",
  "lantern-word-geom",

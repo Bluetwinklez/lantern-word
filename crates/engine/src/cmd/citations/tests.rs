@@ -19,6 +19,16 @@ fn citations_and_bibliography() {
     assert!(s.doc.plain_text(StoryRef::Body).contains("[1]"));
 }
 
+#[test]
+fn citation_at_a_collapsed_caret_preserves_the_paragraph_suffix() {
+    let mut s = Session::new(lantern_word_doc::Document::from_text("Before after"));
+    s.sel = Selection::caret(lantern_word_doc::Pos::body(0, "Before".len()));
+    s.run("references.citation", &json!({"source": {"author": "Rivera, Alex", "title": "Shared Spaces", "year": "2021"}})).unwrap();
+    assert_eq!(s.doc.plain_text(StoryRef::Body), "Before(Rivera, 2021) after");
+    s.run("edit.undo", &json!({})).unwrap();
+    assert_eq!(s.doc.plain_text(StoryRef::Body), "Before after");
+}
+
 /// #4848: a corporate author is cited and listed as written, in every style: never turned into
 /// a surname and initials ("Organization, W. H."), never left out for the title. Its tag and its
 /// place in an author-sorted list come from the name too.

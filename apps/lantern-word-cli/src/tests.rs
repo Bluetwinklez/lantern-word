@@ -110,6 +110,16 @@ fn convert_rejects_malformed_format_options_before_file_access() {
 }
 
 #[test]
+fn convert_rejects_invalid_archival_pdf_options() {
+    for (path, profile, error) in [
+        ("out.pdf", "3b", "convert: --pdf-a requires 1b or 2b"),
+        ("out.txt", "2b", "convert: --pdf-a needs a .pdf output"),
+    ] {
+        assert_eq!(run(&args(&["convert", "missing.docx", path, "--pdf-a", profile])), Err(error.into()));
+    }
+}
+
+#[test]
 fn help_or_h_after_a_subcommand_asks_for_the_usage() {
     for cmd in SUBCOMMANDS {
         assert!(wants_help(cmd, &args(&["in.docx", "--help"])), "{cmd}");
@@ -596,6 +606,18 @@ fn script_builds_a_document_and_saves_docx_and_pdf_relative_to_the_script() {
     let doc = open(&dir.join("out.docx"), None).unwrap().doc;
     let json = serde_json::to_string(&doc).unwrap();
     assert!(json.contains("Hello script") && json.contains("\"bold\":true"));
+}
+
+#[test]
+fn convert_writes_epub_through_the_format_dispatcher() {
+    let dir = script_dir("cli-epub");
+    let input = dir.join("book.txt");
+    let output = dir.join("book.epub");
+    std::fs::write(&input, "A short book").unwrap();
+    run(&args(&["convert", &input.to_string_lossy(), &output.to_string_lossy()])).unwrap();
+    let bytes = std::fs::read(output).unwrap();
+    assert!(bytes.starts_with(b"PK\x03\x04"));
+    assert_eq!(bytes.get(30..58), Some(b"mimetypeapplication/epub+zip".as_slice()));
 }
 
 #[test]

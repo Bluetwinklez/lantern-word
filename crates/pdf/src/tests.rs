@@ -11,6 +11,23 @@ use crate::*;
 use lantern_word_layout::LayoutOptions;
 use lantern_word_layout::display::DisplayOptions;
 
+#[test]
+fn archival_profiles_write_identification_output_intent_and_embedded_fonts() {
+    let doc = Document::from_text("Archived text");
+    for (profile, part, version) in [(PdfAProfile::PdfA1b, 1, "%PDF-1.4"), (PdfAProfile::PdfA2b, 2, "%PDF-1.7")] {
+        let bytes = export(&doc, &PdfOptions { pdf_a: Some(profile), compress: false, ..Default::default() }).unwrap();
+        let raw = String::from_utf8_lossy(&bytes);
+        assert!(raw.starts_with(version));
+        assert!(raw.contains("/OutputIntents") && raw.contains("/GTS_PDFA1") && raw.contains("/DestOutputProfile"));
+        assert!(raw.contains(&format!("<pdfaid:part>{part}</pdfaid:part>")));
+        assert!(raw.contains("<pdfaid:conformance>B</pdfaid:conformance>"));
+        assert!(raw.contains("/FontFile"));
+        assert!(!raw.contains("/Encrypt"));
+    }
+    let plain = export(&doc, &PdfOptions::default()).unwrap();
+    assert!(!String::from_utf8_lossy(&plain).contains("/GTS_PDFA1"));
+}
+
 /// Verify preset lines and connectors emit the requested PDF line-cap operator.
 #[test]
 fn shape_line_caps_reach_pdf_content() {

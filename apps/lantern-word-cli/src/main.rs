@@ -19,13 +19,14 @@ lantern-word-cli — Lantern Word from the command line
 
 USAGE:
   lantern-word-cli convert <in> <out> [--markup] [--update-fields] [--strict] [--format wordml2003|flatopc]
-                                              convert between formats (docx, doc [read], pdf, odt, rtf, html, md, tex, txt, json, png,
+                                              convert between formats (docx, doc [read], pdf, odt, rtf, html, epub [write], md, tex, txt, json, png,
                                               xml); --update-fields refreshes unlocked fields before saving
                                               (if protection blocks updates, they are skipped with a warning);
                                               an .xml file is a Word XML Document (Flat OPC), or with
                                               --format wordml2003 a Word 2003 XML Document;
                                               --markup (Print Markup): comments beside each page and
                                               tracked changes in pdf/png, a comment list in html/md/txt;
+                                              --pdf-a 1b|2b selects an archival PDF profile;
                                               --strict (pdf or png output only) writes nothing and exits 3
                                               if a character can't be drawn or a picture is missing or
                                               undecodable; the report is on stderr, with one JSON line
@@ -364,6 +365,7 @@ const PASSWORD_OPTIONS: &[OptionSpec] =
 const CONVERT_OPTIONS: &[OptionSpec] = &[
     OptionSpec { name: "--markup", takes_value: false },
     OptionSpec { name: "--format", takes_value: true },
+    OptionSpec { name: "--pdf-a", takes_value: true },
     OptionSpec { name: "--update-fields", takes_value: false },
     OptionSpec { name: "--strict", takes_value: false },
     OptionSpec { name: "--password", takes_value: true },
@@ -620,6 +622,13 @@ fn run_convert(rest: &[String], open: impl Fn(&str, Option<&str>) -> Result<Sess
     let lower_output = o.to_ascii_lowercase();
     let to_png = lower_output.ends_with(".png");
     let to_pdf = lower_output.ends_with(".pdf");
+    let pdf_a = match find_option_arg(rest, "--pdf-a") {
+        OptionArg::Absent => None,
+        OptionArg::Value(profile @ ("1b" | "2b")) if to_pdf => Some(profile),
+        OptionArg::Value("1b" | "2b") => return Err("convert: --pdf-a needs a .pdf output".into()),
+        OptionArg::Duplicate => return Err("convert: duplicate --pdf-a option".into()),
+        _ => return Err("convert: --pdf-a requires 1b or 2b".into()),
+    };
     if strict && !to_png && !to_pdf {
         return Err("convert: --strict needs a .pdf or .png output".into());
     }
@@ -634,6 +643,9 @@ fn run_convert(rest: &[String], open: impl Fn(&str, Option<&str>) -> Result<Sess
         let mut params = json!({"path": o, "markup": markup, "strict": strict});
         if let Some(f) = format {
             params["format"] = json!(f);
+        }
+        if let Some(profile) = pdf_a {
+            params["pdfA"] = json!(profile);
         }
         if to_pdf {
             params["metricFontNotices"] = json!(true);

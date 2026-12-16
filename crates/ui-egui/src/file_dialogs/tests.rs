@@ -1263,6 +1263,33 @@ fn export_writes_a_copy_and_keeps_the_documents_file() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[test]
+fn archival_pdf_picker_saves_a_copy_with_the_chosen_profile() {
+    let files = Arc::new(ScriptedFiles::new().in_browser().saving_suggested());
+    let mut app = app_over(&files, lantern_word_doc::Document::new());
+    typed(&mut app);
+    let name = "archive.pdf";
+    app.finish_pick(AfterPick::Export { ext: "pdfa-2b".into() }, Some(name.into())).unwrap();
+    app.settle_saves();
+    let bytes = files.file(std::path::Path::new(name)).unwrap();
+    assert!(String::from_utf8_lossy(&bytes).contains("<pdfaid:part>2</pdfaid:part>"));
+    assert!(app.session.path.is_none());
+    assert!(app.session.dirty);
+}
+
+#[test]
+fn epub_export_normalizes_the_name_and_keeps_the_editable_document() {
+    let files = Arc::new(ScriptedFiles::new().in_browser().saving_suggested());
+    let mut app = app_over(&files, lantern_word_doc::Document::new());
+    typed(&mut app);
+    app.finish_pick(AfterPick::Export { ext: "epub".into() }, Some("book.docx".into())).unwrap();
+    app.settle_saves();
+    let bytes = files.file(std::path::Path::new("book.epub")).unwrap();
+    let signature = b"mimetypeapplication/epub+zip";
+    assert_eq!(bytes.get(30..30 + signature.len()), Some(signature.as_slice()));
+    assert!(app.session.path.is_none() && app.session.dirty);
+}
+
 /// #6131, browser: exporting a DOCX, ODT or RTF copy downloads it and leaves the document's
 /// unsaved changes and save stamps alone.
 #[test]

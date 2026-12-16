@@ -101,9 +101,9 @@ pub fn specs() -> Vec<CommandSpec> {
             .pure(),
         CommandSpec::new("file.save", "Save", "File", save)
             .key("Mod+S / Shift+F12 / Alt+Shift+F2")
-            .params(r#"{"path"?: string (required with `copy`), "password"?: string (encrypt this and later saves with it, as file.encrypt does), "markup"?: bool (Print Markup for a PDF, PNG, HTML, Markdown or text copy: comments shown; default file.printMarkup), "format"?: "wordml2003" (an .xml file as a Word 2003 XML Document) | "flatopc" (as a Word XML Document, the default; saving over a Word 2003 XML file keeps that format), "strict"?: bool (a .pdf or .png only: refuse, writing nothing, if a character can't be drawn or a picture is missing; see file.strictReport), "metricFontNotices"?: bool (for a native PDF save, include the output's [core family, drawn family] pairs in the result), "copy"?: bool (write a copy at `path`, as File › Export does: the document keeps its own file, unsaved changes and save stamps; not with `password`), "ifUnchanged"?: bool (AutoSave: refuse, writing nothing, if the document's own file was changed or removed by another program since it was opened or saved here)}"#)
+            .params(r#"{"path"?: string (required with `copy`), "password"?: string (encrypt this and later saves with it, as file.encrypt does), "markup"?: bool (Print Markup for a PDF, PNG, HTML, Markdown or text copy: comments shown; default file.printMarkup), "format"?: "wordml2003" (an .xml file as a Word 2003 XML Document) | "flatopc" (as a Word XML Document, the default; saving over a Word 2003 XML file keeps that format), "strict"?: bool (a .pdf or .png only: refuse, writing nothing, if a character can't be drawn or a picture is missing; see file.strictReport), "pdfA"?: "1b" | "2b" (archival PDF), "metricFontNotices"?: bool (for a native PDF save, include the output's [core family, drawn family] pairs in the result), "copy"?: bool (write a copy at `path`, as File › Export does: the document keeps its own file, unsaved changes and save stamps; not with `password`), "ifUnchanged"?: bool (AutoSave: refuse, writing nothing, if the document's own file was changed or removed by another program since it was opened or saved here)}"#)
             .pure(),
-        CommandSpec::new("file.saveAs", "Save As", "File", save_as).key(super::mac_or("F12 / Mod+Shift+S", "F12 / Alt+F2")).params(r#"{"path": string, "password"?: string, "markup"?: bool, "format"?: string (as file.save), "strict"?: bool (as file.save), "copy"?: bool (as file.save)}"#).pure(),
+        CommandSpec::new("file.saveAs", "Save As", "File", save_as).key(super::mac_or("F12 / Mod+Shift+S", "F12 / Alt+F2")).params(r#"{"path": string, "password"?: string, "markup"?: bool, "format"?: string (as file.save), "pdfA"?: "1b" | "2b", "strict"?: bool (as file.save), "copy"?: bool (as file.save)}"#).pure(),
         // Pure: the password must not land in Repeat or a recorded macro, and it isn't an edit
         // to undo; it marks the document as changed itself.
         CommandSpec::new("file.encrypt", "Encrypt with Password", "File › Info › Protect Document", encrypt)
@@ -112,16 +112,21 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("file.exportPdf", "Export PDF", "File › Export", |s, v| {
             // No path (the command search, say): the app asks where to save, as File › Export
             // does, instead of failing on the required parameter (#2313).
+            let pdf_a = pdf_a_option(v, "document.pdf")?;
             let Some(path) = p::str(v, "path") else {
-                s.push_ui_request(json!({"open": "exportPdf"}));
+                let mut request = json!({"open": "exportPdf"});
+                if pdf_a.is_some() {
+                    request["pdfA"] = v["pdfA"].clone();
+                }
+                s.push_ui_request(request);
                 return Ok(json!({"exported": false}));
             };
             let path = if path.to_ascii_lowercase().ends_with(".pdf") { path.to_string() } else { format!("{path}.pdf") };
-            let opts = export_options(s, v);
+            let opts = crate::io::ExportOptions { pdf_a, ..export_options(s, v) };
             crate::io::save_path_with(std::path::Path::new(&path), &s.doc, None, &opts).map_err(CmdError::Failed)?;
             Ok(json!({"path": path, "markup": opts.markup}))
         })
-        .params(r#"{"path": string, "markup"?: bool (Print Markup: tracked changes marked up and each page scaled down beside the comments in balloons; default file.printMarkup), "strict"?: bool (refuse, writing nothing, if a character can't be drawn or a picture is missing; see file.strictReport)}"#)
+        .params(r#"{"path": string, "pdfA"?: "1b" | "2b", "markup"?: bool (Print Markup: tracked changes marked up and each page scaled down beside the comments in balloons; default file.printMarkup), "strict"?: bool (refuse, writing nothing, if a character can't be drawn or a picture is missing; see file.strictReport)}"#)
         .pure(),
         CommandSpec::new("file.exportPng", "Export Page as PNG", "File › Export", export_png)
             .params(r#"{"path": string, "page"?: n (1-based), "scale"?: px per pt, "markup"?: bool (the page with its comments in balloons beside it; default file.printMarkup), "strict"?: bool (refuse, writing nothing, if a character on the page can't be drawn or a picture is missing; see file.strictReport)}"#)
@@ -472,6 +477,7 @@ fn save(s: &mut Session, v: &Value) -> CmdResult {
             return Ok(json!({"saved": false}));
         }
     };
+    let pdf_a = pdf_a_option(v, &path.to_string_lossy())?;
     check_strict_output(p::bool(v, "strict").unwrap_or(false), &path.to_string_lossy())?;
     // AutoSave (`ifUnchanged`) never writes over the document's own file once another program has
     // changed it since the document was read from it or last saved to it: that program's changes
@@ -511,7 +517,7 @@ fn save(s: &mut Session, v: &Value) -> CmdResult {
         check_keeps_password(s, &name()).map_err(CmdError::Params)?;
     }
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-    let mut opts = export_options(s, v);
+    let mut opts = crate::io::ExportOptions { pdf_a, ..export_options(s, v) };
     match v.get("format").filter(|f| !f.is_null()) {
         None => {
             // Saving over a Word 2003 XML file (one opened as such, say) keeps its format.
@@ -528,7 +534,11 @@ fn save(s: &mut Session, v: &Value) -> CmdResult {
     let before_stamp =
         (s.doc.settings.zoom, s.doc.core.last_modified_by.clone(), s.doc.core.created.clone(), s.doc.core.modified.clone(), s.doc.core.revision);
     s.stamp_save();
-    let password = s.password.as_ref().map(crate::io::Password::as_str);
+    let password = if as_copy && pdf_a.is_some() {
+        None
+    } else {
+        s.password.as_ref().map(crate::io::Password::as_str)
+    };
     // A header/footer just made and left empty isn't saved (#960).
     let copy = super::insert::saved_copy(s);
     // A Markdown file's own text goes back as it is while it still says what the document holds;
@@ -609,6 +619,7 @@ fn save_as(s: &mut Session, v: &Value) -> CmdResult {
 pub fn export_options(s: &Session, v: &Value) -> crate::io::ExportOptions {
     let markup = p::bool(v, "markup").unwrap_or(s.prefs.print_markup);
     crate::io::ExportOptions {
+        pdf_a: None,
         markup,
         comments: markup && s.prefs.markup.comments,
         word2003: p::str(v, "format") == Some(FORMAT_WORD_2003),
@@ -616,6 +627,24 @@ pub fn export_options(s: &Session, v: &Value) -> crate::io::ExportOptions {
         revisions: s.prefs.markup.clone(),
         strict: p::bool(v, "strict").unwrap_or(false),
     }
+}
+
+/// Validate the archival profile before any save side effects.
+pub fn pdf_a_option(v: &Value, name: &str) -> Result<Option<lantern_word_pdf::PdfAProfile>, CmdError> {
+    use lantern_word_pdf::PdfAProfile;
+    let Some(value) = v.get("pdfA").filter(|value| !value.is_null()) else { return Ok(None) };
+    let profile = match value.as_str() {
+        Some("1b") => PdfAProfile::PdfA1b,
+        Some("2b") => PdfAProfile::PdfA2b,
+        _ => return Err(CmdError::Params(r#"`pdfA` must be "1b" or "2b""#.into())),
+    };
+    if !name.as_bytes().last_chunk::<4>().is_some_and(|suffix| suffix.eq_ignore_ascii_case(b".pdf")) {
+        return Err(CmdError::Params("PDF/A requires a .pdf output".into()));
+    }
+    if v.get("password").is_some_and(|pw| !pw.is_null()) {
+        return Err(CmdError::Params("PDF/A cannot be encrypted".into()));
+    }
+    Ok(Some(profile))
 }
 
 /// `strict: true` is for a PDF or a page image only: any other output is a parameter error.

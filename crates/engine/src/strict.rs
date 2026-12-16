@@ -195,6 +195,7 @@ pub fn strict_report(
 /// its strict check.
 pub(crate) fn pdf_options(opts: &ExportOptions) -> lantern_word_pdf::PdfOptions {
     lantern_word_pdf::PdfOptions {
+        pdf_a: opts.pdf_a,
         include_markup: opts.markup,
         comments: opts.markup && opts.comments,
         numeral: opts.numeral,

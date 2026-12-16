@@ -12,6 +12,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 pub mod comments;
+pub mod epub;
 pub mod html;
 pub mod latex;
 pub mod markdown;
@@ -160,6 +161,7 @@ pub fn export(ext: &str, doc: &Document) -> Option<Result<Vec<u8>, String>> {
         "txt" | "text" => Ok(txt::export(doc)),
         "md" | "markdown" => markdown::export(doc).map(String::into_bytes),
         "html" | "htm" | "xhtml" => html::export(doc).map(String::into_bytes),
+        "epub" => epub::export(doc),
         "rtf" => rtf::export(doc).map(String::into_bytes),
         "odt" => odt::export(doc),
         "ott" => odt::export_template(doc),

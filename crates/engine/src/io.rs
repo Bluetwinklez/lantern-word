@@ -34,7 +34,7 @@ pub const OPEN_EXTS: &[&str] = &[
 ];
 /// Formats Lantern Word saves (Save As).
 pub const SAVE_EXTS: &[&str] =
-    &["docx", "docm", "dotx", "dotm", "pdf", "txt", "md", "html", "rtf", "odt", "ott", "fodt", "tex", "png", "json", "xml"];
+    &["docx", "docm", "dotx", "dotm", "pdf", "txt", "md", "html", "epub", "rtf", "odt", "ott", "fodt", "tex", "png", "json", "xml"];
 
 /// Magic number for ZIP package signatures (used by .docx/.docm/.dotx/.dotm).
 const ZIP_SIG: &[u8] = b"PK\x03\x04";
@@ -56,6 +56,7 @@ pub fn is_word_package(ext: &str) -> bool {
 /// How a copy in another format is written.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ExportOptions {
+    pub pdf_a: Option<lantern_word_pdf::PdfAProfile>,
     /// Print Markup: PDFs show tracked changes marked up and, with `comments`, each page scaled
     /// down beside a markup area with the comments in balloons (page images get the area too);
     /// HTML, Markdown and text copies end with the comments.
@@ -460,6 +461,9 @@ pub fn save_bytes(name: &str, doc: &Document) -> Result<Vec<u8>, String> {
 /// [`save_bytes`] with export options (Print Markup).
 pub fn save_bytes_opts(name: &str, doc: &Document, opts: &ExportOptions) -> Result<Vec<u8>, String> {
     let ext = ext_of(name);
+    if opts.pdf_a.is_some() && ext != "pdf" {
+        return Err("PDF/A requires a .pdf output".into());
+    }
     match ext.as_str() {
         // List paragraphs get their label and a tab, as in Word's plain-text save.
         "txt" | "text" => {
@@ -477,6 +481,9 @@ pub fn save_bytes_opts(name: &str, doc: &Document, opts: &ExportOptions) -> Resu
 /// [`save_bytes`], encrypted with `password` when there is one and the format is a Word package
 /// or OpenDocument text file (.odt, .ott); other formats are copies and are written as they are.
 pub fn save_bytes_with(name: &str, doc: &Document, password: Option<&str>, opts: &ExportOptions) -> Result<Vec<u8>, String> {
+    if opts.pdf_a.is_some() && password.is_some() {
+        return Err("PDF/A cannot be encrypted".into());
+    }
     let bytes = save_bytes_opts(name, doc, opts)?;
     match password {
         Some(pw) if matches!(ext_of(name).as_str(), "odt" | "ott") => lantern_word_formats::odt::encrypt(&bytes, pw).map_err(|e| e.to_string()),

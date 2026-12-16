@@ -472,6 +472,20 @@ impl WordApp {
                 };
                 let r = if ext == "png" {
                     self.run("file.exportPng", json!({"path": path}))
+                } else if matches!(ext.as_str(), "pdfa-1b" | "pdfa-2b" | "epub") {
+                    let named = crate::print_page::export_name(&path, &ext);
+                    if named != path {
+                        path = named;
+                        if std::path::Path::new(&path).exists() {
+                            let error = crate::i18n::fmt(tl!("{path} already exists. Choose another name."), &[("path", &interface_path(&path))]);
+                            return Err(self.fail_export(error));
+                        }
+                    }
+                    let mut params = json!({"path": path, "copy": true});
+                    if let Some(profile) = ext.strip_prefix("pdfa-") {
+                        params["pdfA"] = json!(profile);
+                    }
+                    self.run("file.saveAs", params)
                 } else if ext == "xml" || ext == crate::print_page::EXPORT_WORD_2003 {
                     // The engine takes an explicit format only for an .xml path, and a system Save
                     // dialog lets the user type any name: give it the extension

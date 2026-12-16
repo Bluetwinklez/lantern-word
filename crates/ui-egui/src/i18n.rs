@@ -18,7 +18,8 @@
 //! # Adding or changing a translation
 //! In lantern-i18n: add rows to `locales/<locale>/lantern-word.tsv` (its `docs/integration.md`); they
 //! show here once `lantern-i18n.rev` moves to a commit that has them. A feature PR here adds the
-//! English only.
+//! English only. New source keys are also recorded in the local English catalog
+//! (`locales/en/lantern-word.tsv`) for syncing to lantern-i18n.
 //!
 //! # Adding a language
 //! 1. lantern-i18n gets `locales/<code>/lantern-word.tsv` and the language's `@id language.name` row.

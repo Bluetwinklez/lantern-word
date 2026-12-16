@@ -1,7 +1,7 @@
 // Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE.
 use super::exporter::Exporter;
 use super::metadata::metadata;
-use super::options::{PdfError, PdfOptions};
+use super::options::{PdfAProfile, PdfError, PdfOptions};
 use super::paint::{clamp_side, ok, rect_path};
 use super::{
     DocLayout, Document, FillRule, HashMap, HashSet, KrillaError, LayoutCache, Page, PageSettings, Rect, Size, Transform, WriteError, Writer,
@@ -93,7 +93,17 @@ fn write_attempt(doc: &Document, lay: &DocLayout, opts: &PdfOptions, pages: &[us
             destinations.entry(slot.page).or_insert((output, Fit::in_slot(page, *slot)));
         }
     }
-    let settings = krilla::SerializeSettings { compress_content_streams: opts.compress, enable_tagging: opts.tagged, ..Default::default() };
+    let mut settings = krilla::SerializeSettings { compress_content_streams: opts.compress, enable_tagging: opts.tagged, ..Default::default() };
+    if let Some(profile) = opts.pdf_a {
+        use krilla::configure::{Archival, PdfVersion};
+        let (version, archival) = match profile {
+            PdfAProfile::PdfA1b => (PdfVersion::Pdf14, Archival::A1_B),
+            PdfAProfile::PdfA2b => (PdfVersion::Pdf17, Archival::A2_B),
+        };
+        // The archival validator adds the sRGB output intent and XMP identification,
+        // and refuses output that violates the selected profile.
+        settings.configuration = write::configuration(version, Some(archival))?;
+    }
     let language = doc.styles.default_chr.lang.clone().filter(|l| !l.is_empty() && l.is_ascii());
     let mut writer = Writer::new_with_language(settings, metadata(doc, opts), language);
     let pdf = writer.document_mut();

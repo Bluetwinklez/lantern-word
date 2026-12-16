@@ -401,6 +401,8 @@ pub(crate) const EXPORT_WORD_2003: &str = "wordml2003";
 /// The "save a copy" formats as (label, format), also the built-in browser's types when exporting.
 pub(crate) const EXPORT_FORMATS: &[(&str, &str)] = &[
     ("PDF document (*.pdf)", "pdf"),
+    ("Archival PDF/A-2b (*.pdf)", "pdfa-2b"),
+    ("Archival PDF/A-1b (*.pdf)", "pdfa-1b"),
     ("Word document (*.docx)", "docx"),
     ("Word XML Document (*.xml)", "xml"),
     ("Word 2003 XML Document (*.xml)", EXPORT_WORD_2003),
@@ -409,6 +411,7 @@ pub(crate) const EXPORT_FORMATS: &[(&str, &str)] = &[
     ("Flat OpenDocument Text (*.fodt)", "fodt"),
     ("Rich Text Format (*.rtf)", "rtf"),
     ("Web page (*.html)", "html"),
+    ("EPUB (*.epub)", "epub"),
     ("Markdown (*.md)", "md"),
     ("LaTeX (*.tex)", "tex"),
     ("Plain text (*.txt)", "txt"),
@@ -417,7 +420,11 @@ pub(crate) const EXPORT_FORMATS: &[(&str, &str)] = &[
 
 /// The file extension an export format writes.
 pub(crate) fn export_file_ext(format: &str) -> &str {
-    if format == EXPORT_WORD_2003 { "xml" } else { format }
+    match format {
+        EXPORT_WORD_2003 => "xml",
+        "pdfa-1b" | "pdfa-2b" => "pdf",
+        _ => format,
+    }
 }
 
 /// Is `ext` an extension of a document or export type (the Export types, plus the older `.doc`

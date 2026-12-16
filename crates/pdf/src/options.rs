@@ -17,9 +17,17 @@ impl From<WriteError> for PdfError {
     }
 }
 
+/// Archival PDF conformance requested for an export.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PdfAProfile {
+    PdfA1b,
+    PdfA2b,
+}
+
 /// Export options.
 #[derive(Clone, Debug)]
 pub struct PdfOptions {
+    pub pdf_a: Option<PdfAProfile>,
     /// Physical sheet layout used only by printing.
     pub imposition: imposition::Imposition,
     /// Repeat complete sheet plans (padding never spills into another copy).
@@ -98,6 +106,7 @@ impl Default for PdfOptions {
     /// Keep ordinary document export unchanged unless a print layout is requested.
     fn default() -> Self {
         PdfOptions {
+            pdf_a: None,
             imposition: Default::default(),
             sheet_copies: 1,
             sheet_collate: true,

@@ -12318,6 +12318,26 @@ fn convert_text_to_table_refuses_to_drop_content() {
 }
 
 #[test]
+fn convert_text_to_table_keeps_section_boundaries_and_undoes_in_one_step() {
+    let mut s = s();
+    run(&mut s, "document.setText", json!({"text": "a\tb\nc\td\ne\tf"}));
+    let boundary = lantern_word_doc::SectionProps { landscape: true, ..Default::default() };
+    s.doc.para_mut(StoryRef::Body, &lantern_word_doc::Path::top(1)).unwrap().section = Some(Box::new(boundary.clone()));
+    run(&mut s, "select.all", json!({}));
+    let original = s.doc.body.clone();
+    run(&mut s, "table.fromText", json!({"autofit": "window"}));
+
+    assert_eq!(s.doc.body.len(), 4, "each table has a following paragraph");
+    assert_eq!(s.doc.body[0].as_table().unwrap().rows.len(), 2);
+    assert_eq!(s.doc.body[1].as_para().unwrap().section.as_deref(), Some(&boundary));
+    assert_eq!(s.doc.body[2].as_table().unwrap().rows.len(), 1);
+    assert_eq!(s.sel.focus.path, lantern_word_doc::Path(vec![0, 0, 0, 0]));
+
+    run(&mut s, "edit.undo", json!({}));
+    assert_eq!(s.doc.body, original);
+}
+
+#[test]
 fn convert_text_to_table_keeps_inline_content() {
     // Issue #3751: the cells were rebuilt from plain text, losing formatting, pictures, links
     // and tracked deletions.
@@ -17978,4 +17998,15 @@ fn a_checked_save_writes_only_over_the_file_it_expects() {
     let stamp = crate::io::save_text_path_checked(&path, "mine", Some(stamp)).unwrap();
     assert_eq!(crate::io::file_stamp(&path), Some(stamp));
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn archival_pdf_rejects_wrong_output_and_encryption_before_writing() {
+    let opts = crate::io::ExportOptions { pdf_a: Some(lantern_word_pdf::PdfAProfile::PdfA2b), ..Default::default() };
+    let doc = lantern_word_doc::Document::new();
+    assert_eq!(crate::io::save_bytes_opts("archive.docx", &doc, &opts).unwrap_err(), "PDF/A requires a .pdf output");
+    assert_eq!(crate::io::save_bytes_with("archive.pdf", &doc, Some("test"), &opts).unwrap_err(), "PDF/A cannot be encrypted");
+    let mut session = Session::new(doc);
+    assert!(session.run("file.exportPdf", &json!({"path": "unused.pdf", "pdfA": "3b"})).is_err());
+    assert!(session.run("file.exportPdf", &json!({"path": "unused.pdf", "pdfA": "2b", "password": "test"})).is_err());
 }

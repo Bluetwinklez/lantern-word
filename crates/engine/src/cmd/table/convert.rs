@@ -402,6 +402,53 @@ pub(super) fn from_text(s: &mut Session, v: &Value) -> CmdResult {
     // Checks the selection: only paragraphs, a table between them is refused.
     text_table_lines(s)?;
     let paras: Vec<Paragraph> = (a.path.last()..=b.path.last()).filter_map(|i| s.doc.para(a.story, &a.path.with_last(i)).cloned()).collect();
+    let default_width = crate::cmd::page::sect(s).text_width();
+    let sections = s.doc.sections();
+    let mut offset = 0;
+    let mut replacements = Vec::new();
+    for group in paras.split_inclusive(|p| p.section.is_some()) {
+        let start = a.path.last() + offset;
+        offset += group.len();
+        let width = if a.story == StoryRef::Body && a.path.0.len() == 1 {
+            sections.get(sections.partition_point(|(end, _)| *end < start)).map_or(default_width, |(_, props)| props.text_width())
+        } else {
+            default_width
+        };
+        let section = group.last().and_then(|p| p.section.clone());
+        let table = converted_table(group.to_vec(), sep, columns, width, col_width)?;
+        replacements.push(Block::Table(table));
+        if let Some(section) = section {
+            // Section properties belong on a body paragraph, never in a table cell.
+            let mut boundary = Paragraph::new();
+            boundary.section = Some(section);
+            replacements.push(Block::Para(boundary));
+        }
+    }
+    for i in (a.path.last()..=b.path.last()).rev() {
+        s.doc.remove_block(a.story, &a.path.with_last(i))?;
+    }
+    let mut tables = Vec::new();
+    for (offset, block) in replacements.into_iter().enumerate() {
+        let path = a.path.with_last(a.path.last() + offset);
+        if matches!(&block, Block::Table(_)) {
+            let mut cell_path = path.0.clone();
+            cell_path.extend([0, 0, 0]);
+            tables.push(Pos { story: a.story, path: Path(cell_path), off: 0 });
+        }
+        s.doc.insert_block(a.story, &path, block)?;
+    }
+    let Some(first) = tables.first().cloned() else { return sel_result(s) };
+    if let Some(mode) = fit {
+        for pos in tables {
+            s.sel = Selection::caret(pos);
+            autofit(s, &json!({"mode": mode}))?;
+        }
+    }
+    s.sel = Selection::caret(first);
+    sel_result(s)
+}
+
+fn converted_table(paras: Vec<Paragraph>, sep: Option<char>, columns: Option<usize>, width: f32, col_width: f32) -> Result<Table, CmdError> {
     let (cells, cols) = text_table_paras(paras, sep, columns)?;
     // A table has at most 63 columns; a longer row would lose its last fields.
     if cols > lantern_word_doc::table::MAX_COLS {
@@ -410,7 +457,6 @@ pub(super) fn from_text(s: &mut Session, v: &Value) -> CmdResult {
     if cells.len() > lantern_word_doc::table::MAX_ROWS {
         return Err(CmdError::Failed(format!("a table can have at most {} rows", lantern_word_doc::table::MAX_ROWS)));
     }
-    let width = crate::cmd::page::sect(s).text_width();
     let mut t = Table::new(cells.len().max(1), cols, width);
     if col_width > 0.0 {
         // Every column gets that preferred width, even past the margins (layout fits the table
@@ -425,17 +471,7 @@ pub(super) fn from_text(s: &mut Session, v: &Value) -> CmdResult {
             }
         }
     }
-    for i in (a.path.last()..=b.path.last()).rev() {
-        s.doc.remove_block(a.story, &a.path.with_last(i))?;
-    }
-    s.doc.insert_block(a.story, &a.path, Block::Table(t))?;
-    let mut first = a.path.0.clone();
-    first.extend([0, 0, 0]);
-    s.sel = Selection::caret(Pos { story: a.story, path: Path(first), off: 0 });
-    match fit {
-        Some(mode) => autofit(s, &json!({ "mode": mode })),
-        None => sel_result(s),
-    }
+    Ok(t)
 }
 
 pub(super) fn quick_table(s: &mut Session, v: &Value) -> CmdResult {
