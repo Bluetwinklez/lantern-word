@@ -19,7 +19,7 @@ lantern-word-cli — Lantern Word from the command line
 
 USAGE:
   lantern-word-cli convert <in> <out> [--markup] [--update-fields] [--strict] [--format wordml2003|flatopc]
-                                              convert between formats (docx, doc [read], pdf, odt, rtf, html, epub [write], md, tex, txt, json, png,
+                                              convert between formats (lword, docx, doc [read], pdf, odt, rtf, html, epub [write], md, tex, txt, json, png,
                                               xml); --update-fields refreshes unlocked fields before saving
                                               (if protection blocks updates, they are skipped with a warning);
                                               an .xml file is a Word XML Document (Flat OPC), or with

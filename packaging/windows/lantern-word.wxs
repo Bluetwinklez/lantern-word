@@ -72,9 +72,9 @@
            command) and is listed under the extension's OpenWithProgids, so Lantern Word shows in
            Explorer's "Open with". The Word, RTF and ODT types are also Lantern Word's Capabilities
            (RegisteredApplications), so it appears in Settings › Default apps, where the user
-           makes it the default (File › Options › General opens that page). Nothing here sets an
-           extension's default: the installer never takes over .docx from another app. Markdown and
-           plain text are only "Open with" candidates. Removed again on uninstall. -->
+           makes it the default (File › Options › General opens that page). Only .lword gets a
+           default association. JSON, Markdown and plain text are "Open with" candidates.
+           Removed again on uninstall. -->
       <Component Id="LanternWordFileTypes" Guid="256DA2F5-3EE1-5054-BDD7-0FC6FC5B6AED">
         <RegistryValue Root="HKMU" Key="Software\RegisteredApplications" Name="Lantern Word" Value="Software\Lantern Word\Capabilities" Type="string" KeyPath="yes" />
         <RegistryValue Root="HKMU" Key="Software\Lantern Word\Capabilities" Name="ApplicationName" Value="Lantern Word" Type="string" />
@@ -82,6 +82,17 @@
         <RegistryValue Root="HKMU" Key="Software\Lantern Word\Capabilities" Name="ApplicationIcon" Value="&quot;[#LanternWordExe]&quot;,0" Type="string" />
         <RegistryValue Root="HKMU" Key="Software\Classes\Applications\lantern-word.exe" Name="FriendlyAppName" Value="Lantern Word" Type="string" />
         <RegistryValue Root="HKMU" Key="Software\Classes\Applications\lantern-word.exe\shell\open\command" Value="&quot;[#LanternWordExe]&quot; &quot;%1&quot;" Type="string" />
+
+        <ProgId Id="LanternWord.NativeDocument" Description="Lantern Word Document" Icon="LanternWordExe" IconIndex="0" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\LanternWord.NativeDocument\shell\open\command" Value="&quot;[#LanternWordExe]&quot; &quot;%1&quot;" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\.lword" Value="LanternWord.NativeDocument" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\.lword" Name="Content Type" Value="application/x-lantern-word" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\.lword\OpenWithProgids" Name="LanternWord.NativeDocument" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\lantern-word.exe\SupportedTypes" Name=".lword" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Lantern Word\Capabilities\FileAssociations" Name=".lword" Value="LanternWord.NativeDocument" Type="string" />
+        <!-- Explorer uses the final extension of .wcraft.json, so offer Open with for .json. -->
+        <RegistryValue Root="HKMU" Key="Software\Classes\.json\OpenWithProgids" Name="LanternWord.NativeDocument" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\lantern-word.exe\SupportedTypes" Name=".json" Value="" Type="string" />
 
         <ProgId Id="LanternWord.Document" Description="Word Document" Icon="LanternWordExe" IconIndex="0" />
         <RegistryValue Root="HKMU" Key="Software\Classes\LanternWord.Document\shell\open\command" Value="&quot;[#LanternWordExe]&quot; &quot;%1&quot;" Type="string" />

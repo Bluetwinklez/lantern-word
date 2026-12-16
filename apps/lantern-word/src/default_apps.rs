@@ -1,8 +1,8 @@
 // Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE.
 //! File › Options › General › Make Lantern Word the default for Word documents (#295).
 //!
-//! The installers register Lantern Word for Word, RTF and ODT files without taking over the
-//! defaults (`packaging/windows/lantern-word.wxs`, the `.desktop` file's `MimeType=`, `Info.plist`).
+//! The installers register Lantern Word's native type and offer the app for OOXML, RTF and ODT
+//! files (`packaging/windows/lantern-word.wxs`, the `.desktop` file's `MimeType=`, `Info.plist`).
 //! This is the button that makes it the default when the user asks; the work is
 //! `lantern::platform::default_app::make_default`, which this file gives Lantern Word's identity:
 //! - **Windows** doesn't let apps set defaults: it opens Settings › Default apps on Lantern Word's
@@ -22,13 +22,13 @@ use lantern::platform::default_app::AppIdentity;
 #[cfg(any(unix, windows, test))]
 const DESKTOP_ID: &str = "io.github.bluetwinklez.lantern-word.desktop";
 
-/// The types the button makes Lantern Word the default for on Linux and BSD: Word documents and
-/// templates (also macro-enabled and legacy), RTF and ODT. The same set the Windows installer
-/// lists under Lantern Word's Capabilities; Markdown is only offered under Open With, and plain
-/// text only on Windows and macOS (the `.desktop` file leaves it out, #4137).
+/// The types the button makes Lantern Word the default for on Linux and BSD. Windows lists the
+/// corresponding extensions under Lantern Word's Capabilities. JSON and Markdown are offered
+/// under Open With, and plain text only on Windows and macOS (#4137).
 /// Every one is in the `.desktop` file's `MimeType=` (a test checks).
 #[cfg(any(unix, windows, test))]
 const WORD_MIME_TYPES: &[&str] = &[
+    "application/x-lantern-word",                                              // .lword and .wcraft.json
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document", // .docx
     "application/vnd.ms-word.document.macroEnabled.12",                        // .docm
     "application/vnd.openxmlformats-officedocument.wordprocessingml.template", // .dotx
@@ -62,6 +62,7 @@ mod tests {
         assert_eq!(id.desktop_id, "io.github.bluetwinklez.lantern-word.desktop");
         assert_eq!(id.registered_name, "Lantern Word");
         for t in [
+            "application/x-lantern-word",
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             "application/msword",
             "application/rtf",
@@ -69,7 +70,7 @@ mod tests {
         ] {
             assert!(id.mime_types.iter().any(|a| a == t), "{t}");
         }
-        assert!(!id.mime_types.iter().any(|a| a == "text/plain" || a == "text/markdown"), "plain text and Markdown are never claimed");
+        assert!(!id.mime_types.iter().any(|a| matches!(a.as_str(), "text/plain" | "text/markdown" | "application/json")));
     }
 
     /// Every type the button claims is one the desktop entry declares, or desktops ignore it.

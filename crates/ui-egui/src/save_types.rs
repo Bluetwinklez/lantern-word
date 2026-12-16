@@ -2,6 +2,7 @@
 //! The file types Save As offers, in the order the dialog lists them.
 
 use lantern::host::FileFilter;
+use lantern_word_engine::io::NATIVE_EXT;
 
 /// The extensions Save As offers: every format the engine saves, with the suggested name's own
 /// format first. A picker makes a filter's first extension the dialog's default, which the
@@ -15,7 +16,7 @@ fn save_exts(name: &str) -> Vec<String> {
         // A .markdown file is under Markdown's one entry in the list.
         .map(|e| if e == "markdown" { "md".to_string() } else { e })
         .filter(|e| lantern_word_engine::io::SAVE_EXTS.contains(&e.as_str()))
-        .unwrap_or_else(|| "docx".to_string());
+        .unwrap_or_else(|| NATIVE_EXT.to_string());
     let mut exts: Vec<String> = Vec::with_capacity(lantern_word_engine::io::SAVE_EXTS.len());
     exts.push(suggested.clone());
     exts.extend(lantern_word_engine::io::SAVE_EXTS.iter().filter(|e| **e != suggested).map(|e| (*e).to_string()));
@@ -37,10 +38,11 @@ pub fn save_filters(name: &str) -> Vec<FileFilter> {
 /// A readable name for a save format's extension.
 fn format_name(ext: &str) -> String {
     match ext {
-        "docx" => "Word Document".into(),
-        "docm" => "Word Macro-Enabled Document".into(),
-        "dotx" => "Word Template".into(),
-        "dotm" => "Word Macro-Enabled Template".into(),
+        NATIVE_EXT => crate::tl!("Lantern Word document").to_string(),
+        "docx" => "Office Open XML Document".into(),
+        "docm" => "Office Open XML Macro-Enabled Document".into(),
+        "dotx" => "Office Open XML Template".into(),
+        "dotm" => "Office Open XML Macro-Enabled Template".into(),
         "pdf" => "PDF".into(),
         "txt" => "Plain Text".into(),
         "md" => "Markdown".into(),
@@ -51,7 +53,6 @@ fn format_name(ext: &str) -> String {
         "fodt" => "Flat OpenDocument Text".into(),
         "tex" => "LaTeX".into(),
         "png" => "PNG Image".into(),
-        "json" => "JSON".into(),
         "xml" => "XML".into(),
         other => other.to_ascii_uppercase(),
     }
@@ -78,8 +79,9 @@ mod tests {
         assert!(markdown[0].extensions.iter().any(|e| e == "markdown"));
         let every: Vec<&String> = markdown.iter().flat_map(|f| &f.extensions).collect();
         assert_eq!(every.iter().filter(|x| x.as_str() == "markdown").count(), 1);
-        // Unknown names fall back to Word's format first.
-        assert_eq!(save_filters("no extension")[0].extensions, vec!["docx".to_string()]);
-        assert_eq!(save_filters("mystery.rtf2")[0].extensions, vec!["docx".to_string()]);
+        // Unknown and legacy native names suggest the Lantern extension.
+        for name in ["no extension", "mystery.rtf2", "old.wcraft.json", "old.json"] {
+            assert_eq!(save_filters(name)[0].extensions, vec!["lword".to_string()]);
+        }
     }
 }

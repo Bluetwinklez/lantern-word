@@ -62,6 +62,24 @@ fn native_json_preserves_the_entire_document() {
 }
 
 #[test]
+fn legacy_native_json_round_trips_as_a_lantern_word_file() {
+    use lantern_word_engine::io::{open_bytes, save_bytes};
+
+    let original = complete_document();
+    let legacy = serde_json::to_vec_pretty(&original).unwrap();
+    assert!(legacy.starts_with(b"{"));
+    for name in ["report.wcraft.json", "report.json"] {
+        let opened = open_bytes(name, &legacy).unwrap();
+        assert_eq!(opened, original);
+        let saved = save_bytes("report.lword", &opened).unwrap();
+        assert!(saved.starts_with(b"LANTERN-WORD/1\n{"));
+        assert_eq!(open_bytes("report.lword", &saved).unwrap(), original);
+        assert_eq!(open_bytes("report", &saved).unwrap(), original, "the header identifies the format");
+    }
+    assert!(open_bytes("report.lword", b"LANTERN-WORD/2\n{}").is_err());
+}
+
+#[test]
 fn existing_native_json_without_byte_stores_still_opens() {
     let mut value = serde_json::to_value(Document::from_text("Old native document")).unwrap();
     value.as_object_mut().unwrap().remove("media");

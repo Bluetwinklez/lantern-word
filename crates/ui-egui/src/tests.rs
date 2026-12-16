@@ -55,7 +55,7 @@ fn a_suggested_name_is_the_first_words_of_the_text() {
 #[test]
 fn save_as_suggests_the_first_words_of_a_new_document() {
     let mut app = app();
-    assert_eq!(app.default_save_name(), format!("{}.docx", app.title_stem()), "an empty document");
+    assert_eq!(app.default_save_name(), format!("{}.lword", app.title_stem()), "an empty document");
     for c in [
         json!(["text.newParagraph", {}]),
         json!(["text.insert", {"text": "Minutes of the board meeting. Present: all"}]),
@@ -64,14 +64,14 @@ fn save_as_suggests_the_first_words_of_a_new_document() {
     ] {
         app.session.run(c[0].as_str().unwrap(), &c[1]).unwrap();
     }
-    assert_eq!(app.default_save_name(), "Minutes of the board meeting.docx");
+    assert_eq!(app.default_save_name(), "Minutes of the board meeting.lword");
     assert_eq!(
         app.title_stem(),
         crate::documents::untitled_title(&app.session.resolved_filenames().0).unwrap_or_else(|| "Document1".into()),
         "the window title stays Document1"
     );
     app.session.doc.core.title = "Board minutes".into();
-    assert_eq!(app.default_save_name(), "Board minutes.docx", "a title wins");
+    assert_eq!(app.default_save_name(), "Board minutes.lword", "a title wins");
     app.session.doc.core.title.clear();
     app.session.path = Some(std::path::PathBuf::from("/tmp/kept.docm"));
     assert_eq!(app.default_save_name(), "kept.docm", "a saved file keeps its name and format");
@@ -1973,7 +1973,7 @@ fn window_close_save_writes_the_file_and_quits() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Save As suggests a Markdown file's own format, as it does a Word file's; anything else is .docx.
+/// Save As suggests a local Markdown file's own format and .docx for other text imports.
 #[test]
 fn save_as_suggests_a_markdown_files_own_format() {
     let dir = scratch("save-name");
@@ -1984,6 +1984,33 @@ fn save_as_suggests_a_markdown_files_own_format() {
         a.run("file.open", json!({"path": path.to_string_lossy()})).unwrap();
         assert_eq!(a.default_save_name(), suggested, "{name}");
     }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn legacy_native_save_as_suggests_lantern_word_and_preserves_the_source() {
+    let dir = scratch("legacy-native-save");
+    let old = dir.join("Report.WCRAFT.JSON");
+    let doc = lantern_word_doc::Document::from_text("Legacy document");
+    std::fs::write(&old, serde_json::to_vec(&doc).unwrap()).unwrap();
+
+    let mut a = app();
+    a.run("file.open", json!({"path": old.to_string_lossy()})).unwrap();
+    assert_eq!(body_text(&a), "Legacy document");
+    assert_eq!(a.default_save_name(), "Report.lword");
+
+    a.run("file.save", json!({})).unwrap();
+    assert_eq!(a.session.path.as_deref(), Some(old.as_path()));
+    let kept = std::fs::read(&old).unwrap();
+    assert!(kept.starts_with(b"{"));
+
+    let new = dir.join(a.default_save_name());
+    assert!(!new.exists());
+    a.run("file.saveAs", json!({"path": new.to_string_lossy()})).unwrap();
+    assert_eq!(a.session.path.as_deref(), Some(new.as_path()));
+    assert!(!a.session.dirty);
+    assert!(std::fs::read(&new).unwrap().starts_with(b"LANTERN-WORD/1\n"));
+    assert_eq!(std::fs::read(&old).unwrap(), kept);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -2170,7 +2197,7 @@ fn title_and_account_buttons_work() {
     h.run_steps(2);
     assert!(h.state().dialog_host.open_dialogs().is_empty());
     assert_eq!(h.state().title_stem(), "Project notes");
-    assert_eq!(h.state().default_save_name(), "Project notes.docx");
+    assert_eq!(h.state().default_save_name(), "Project notes.lword");
     assert!(h.state().session.doc.core.title.is_empty());
     assert!(!h.state().session.dirty);
 
@@ -2633,7 +2660,7 @@ fn web_downloads_that_drop_content_leave_the_document_unsaved() {
         a.execute("file.saveAs", json!({"path": name})).unwrap();
         assert!(a.session.dirty, "{name}");
     }
-    for name in ["novel.docx", "novel.docm", "novel.DOTX", "novel.dotm", "novel.odt", "novel.rtf"] {
+    for name in ["novel.lword", "novel.docx", "novel.docm", "novel.DOTX", "novel.dotm", "novel.odt", "novel.rtf"] {
         let (mut a, _saves) = web_picker_app();
         a.execute("file.saveAs", json!({"path": name})).unwrap();
         assert!(!a.session.dirty, "{name}");
@@ -3337,7 +3364,7 @@ fn autosave_is_blocked_with_a_reason_for_files_it_cannot_keep() {
     assert_eq!(a.autosave_block(), Some(AutoSaveBlock::Format { name: "notes.md".into() }));
     assert!(!a.autosaves(), "the switch shows off");
     let why = a.autosave_block().map(|b| b.reason()).unwrap_or_default();
-    assert!(why.contains("notes.md") && why.contains(".docx"), "{why}");
+    assert!(why.contains("notes.md") && why.contains(".lword"), "{why}");
     let err = a.run("file.autosave", json!({"value": true})).unwrap_err();
     assert_eq!(err, why, "scripts are told why");
 

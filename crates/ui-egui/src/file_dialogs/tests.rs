@@ -383,7 +383,7 @@ fn save_as_starts_in_the_folder_of_the_open_file() {
     typed(&mut fresh);
     fresh.save_as_dialog();
     let asked = request(&files, 0);
-    assert_eq!(asked.file_name, Some(format!("{UNSAVED}.docx")));
+    assert_eq!(asked.file_name, Some(format!("{UNSAVED}.lword")));
     assert_eq!(asked.directory, None);
     answer(&files, None);
     let _ = std::fs::remove_dir_all(&dir);
@@ -636,7 +636,7 @@ fn each_purpose_asks_with_its_filters_and_name() {
             ext: None,
             directory: false,
         },
-        Row { what: "save as", ask: |a| a.save_as_dialog(), kind: PickKind::Save, purpose: "document", ext: Some("docx"), directory: false },
+        Row { what: "save as", ask: |a| a.save_as_dialog(), kind: PickKind::Save, purpose: "document", ext: Some("lword"), directory: false },
         Row { what: "export", ask: |a| a.export_dialog("pdf"), kind: PickKind::Save, purpose: "export", ext: Some("pdf"), directory: false },
         Row { what: "print pdf", ask: |a| a.print_pdf_dialog(), kind: PickKind::Save, purpose: "export", ext: Some("pdf"), directory: false },
         Row {

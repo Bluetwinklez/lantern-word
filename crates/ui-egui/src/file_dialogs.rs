@@ -16,6 +16,7 @@ use std::collections::VecDeque;
 #[cfg(not(target_arch = "wasm32"))]
 use lantern::host::PickKind;
 use lantern::host::{PickId, PickRequest, Picked};
+use lantern_word_engine::io::{LEGACY_NATIVE_SUFFIX, NATIVE_EXT, OPEN_EXTS};
 use serde_json::{Value, json};
 
 use crate::WordApp;
@@ -25,8 +26,6 @@ const MAX_FONTS_PER_PICK: usize = 2000;
 
 /// Picture suffixes shared by native/web choosers, drop dispatch and copied-file paste.
 pub const PICTURES: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "bmp", "tif", "tiff", "wmf", "emf"];
-const DOCUMENTS: &[&str] =
-    &["docx", "docm", "dotx", "dotm", "doc", "dot", "odt", "ott", "fodt", "rtf", "txt", "md", "html", "htm", "mht", "mhtml", "tex", "json", "xml"];
 
 /// The file types Open offers, as (label, extensions; `*` is any file): pictures for Insert/Change
 /// Picture, recipient lists for Select Recipients › Use an Existing List…, documents otherwise.
@@ -36,7 +35,12 @@ pub fn open_filters(purpose: &str) -> &'static [(&'static str, &'static [&'stati
         "font" => &[("Fonts", lantern_word_fonts::FONT_FILE_EXTS)],
         "sources" => &[("Word sources", &["xml"]), ("All files", &["*"])],
         "recipients" => &[("Recipient lists", lantern_word_engine::cmd::mailings::RECIPIENT_EXTENSIONS), ("All files", &["*"])],
-        _ => &[("Documents", DOCUMENTS), ("Word document", &["docx"]), ("All files", &["*"])],
+        _ => &[
+            ("Documents", OPEN_EXTS),
+            ("Lantern Word document", &[NATIVE_EXT, LEGACY_NATIVE_SUFFIX, "json"]),
+            ("Office Open XML document", &["docx"]),
+            ("All files", &["*"]),
+        ],
     }
 }
 
@@ -654,7 +658,7 @@ impl WordApp {
         }
         let dir = dir.filter(|d| d.is_dir());
         let name = format!("{}.dotx", self.title_stem());
-        let mut req = PickRequest::save("template").file_name(name).save_as(true).filter(tl!("Word template"), &["dotx"]);
+        let mut req = PickRequest::save("template").file_name(name).save_as(true).filter(tl!("Office Open XML template"), &["dotx"]);
         if let Some(d) = &dir {
             req = req.directory(d.clone());
         }

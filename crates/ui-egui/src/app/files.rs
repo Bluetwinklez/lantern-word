@@ -513,7 +513,7 @@ impl WordApp {
     /// Whether a save before New/Open/Close counts: it happened, and kept everything.
     pub(crate) fn safely_saved(&mut self, saved: bool) -> bool {
         if saved && self.session.dirty {
-            self.status(tl!("That format doesn't keep everything, so the document is still open. Save it as a Word document (.docx) to go on."));
+            self.status(tl!("That format doesn't keep everything, so the document is still open. Save it as a Lantern Word document (.lword) to go on."));
             return false;
         }
         saved
@@ -649,8 +649,8 @@ impl WordApp {
 
     /// The name a browser Save or Export without a name uses. An export is named after the
     /// document (`report.pdf`, not `report.docx.pdf`). A host page that keeps the files
-    /// gets Save back under the opened file's own name and format, as
-    /// the desktop app writes it, except an import-only Word 97–2003 file (#2445).
+    /// gets Save back under the opened file's own name and format. Legacy native downloads use
+    /// .lword and import-only binary documents use .docx.
     pub(super) fn web_save_name(&self, id: &str) -> String {
         match id {
             "file.exportPdf" => return format!("{}.pdf", self.title_stem()),
@@ -660,6 +660,7 @@ impl WordApp {
         if id == "file.save"
             && self.browser_saves()
             && !self.legacy_word_path()
+            && !self.session.path.as_deref().and_then(|p| p.extension()).is_some_and(|e| e.eq_ignore_ascii_case("json"))
             && let Some(name) = self.session.path.as_ref().and_then(|p| p.file_name())
         {
             return name.to_string_lossy().to_string();
@@ -667,18 +668,26 @@ impl WordApp {
         self.default_save_name()
     }
 
-    /// The name Save suggests: the open file's own Word format (so a .docm keeps its macros) or,
-    /// in a dialog, its own Markdown format (a browser's download keeps the whole document as
-    /// .docx), otherwise .docx. A document never saved and without a title of its own is named after
-    /// its first words, as Word suggests them (#5793), instead of `Document1`.
+    /// Suggest .lword for new and native documents, keeping the format of an open OOXML or local
+    /// Markdown file. Other imports and new password-protected documents suggest .docx.
+    /// An untitled document is named after its first words when available (#5793).
     pub(crate) fn default_save_name(&self) -> String {
+        use lantern_word_engine::io::{LEGACY_NATIVE_SUFFIX, NATIVE_EXT};
+
         let ext = self.session.path.as_ref().and_then(|p| p.extension()).map(|e| e.to_string_lossy().to_string());
         let unnamed = self.session.path.is_none() && self.session.file_name.is_none() && self.session.doc.core.title.trim().is_empty();
         let first = || self.session.doc.body.iter().filter_map(|b| b.as_para()).map(|p| p.plain_text()).find_map(|t| suggested_stem(&t));
         let stem = unnamed.then(first).flatten().unwrap_or_else(|| self.title_stem());
         let markdown = !self.browser_saves() && self.session.path.as_deref().is_some_and(lantern_word_engine::cmd::md_source::is_markdown_file);
         match ext {
+            Some(e) if e.eq_ignore_ascii_case(NATIVE_EXT) => format!("{stem}.{NATIVE_EXT}"),
+            Some(e) if e.eq_ignore_ascii_case("json") => {
+                let suffix = LEGACY_NATIVE_SUFFIX.split('.').next().unwrap_or_default();
+                let stem = stem.rsplit_once('.').filter(|(_, ext)| ext.eq_ignore_ascii_case(suffix)).map_or(stem.as_str(), |(base, _)| base);
+                format!("{stem}.{NATIVE_EXT}")
+            }
             Some(e) if markdown || lantern_word_engine::io::is_word_package(&e) => format!("{stem}.{e}"),
+            None if self.session.path.is_none() && self.session.password.is_none() => format!("{stem}.{NATIVE_EXT}"),
             _ => format!("{stem}.docx"),
         }
     }

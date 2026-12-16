@@ -53,6 +53,7 @@
   <!-- Document types Lantern Word opens (#295), as in the desktop entry's MimeType=. -->
   <provides>
     <binary>lantern-word</binary>
+    <mediatype>application/x-lantern-word</mediatype>
     <mediatype>application/vnd.openxmlformats-officedocument.wordprocessingml.document</mediatype>
     <mediatype>application/vnd.ms-word.document.macroEnabled.12</mediatype>
     <mediatype>application/vnd.openxmlformats-officedocument.wordprocessingml.template</mediatype>

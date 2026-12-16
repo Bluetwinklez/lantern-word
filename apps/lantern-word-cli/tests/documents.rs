@@ -48,6 +48,26 @@ impl Drop for TempFile {
 }
 
 #[test]
+fn cli_converts_a_legacy_native_file_to_lantern_word_and_reads_it_back() {
+    let stem = std::env::temp_dir().join(format!("lantern-word-cli-native-{}", std::process::id()));
+    let source = TempFile(stem.with_extension("wcraft.json"));
+    let target = TempFile(stem.with_extension("lword"));
+    let doc = lantern_word_doc::Document::from_text("Legacy document");
+    let original = serde_json::to_vec(&doc).unwrap();
+    std::fs::write(&source.0, &original).unwrap();
+
+    let cli = || Command::new(env!("CARGO_BIN_EXE_lantern-word-cli"));
+    let converted = cli().arg("convert").arg(&source.0).arg(&target.0).output().unwrap();
+    assert!(converted.status.success(), "{}", String::from_utf8_lossy(&converted.stderr));
+    assert!(std::fs::read(&target.0).unwrap().starts_with(b"LANTERN-WORD/1\n"));
+    assert_eq!(std::fs::read(&source.0).unwrap(), original);
+
+    let reopened = cli().arg("text").arg(&target.0).output().unwrap();
+    assert!(reopened.status.success(), "{}", String::from_utf8_lossy(&reopened.stderr));
+    assert_eq!(String::from_utf8(reopened.stdout).unwrap().trim(), "Legacy document");
+}
+
+#[test]
 fn failed_run_commands_still_exit_with_an_error() {
     let script = TempFile(std::env::temp_dir().join(format!("lantern-word-cli-run-error-{}.json", std::process::id())));
     std::fs::write(&script.0, r#"{"commands":["no.such.command"]}"#).unwrap();

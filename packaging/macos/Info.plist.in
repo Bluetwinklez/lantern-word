@@ -88,6 +88,18 @@
   <array>
     <dict>
       <key>CFBundleTypeName</key>
+      <string>Lantern Word Document</string>
+      <key>CFBundleTypeRole</key>
+      <string>Editor</string>
+      <key>LSHandlerRank</key>
+      <string>Owner</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>io.github.bluetwinklez.lantern-word.document</string>
+      </array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key>
       <string>Word Document</string>
       <key>CFBundleTypeRole</key>
       <string>Editor</string>
@@ -103,7 +115,32 @@
         <string>net.daringfireball.markdown</string>
         <string>public.html</string>
         <string>public.plain-text</string>
+        <!-- Finder uses the final extension of .wcraft.json. -->
+        <string>public.json</string>
       </array>
+    </dict>
+  </array>
+  <key>UTExportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key>
+      <string>io.github.bluetwinklez.lantern-word.document</string>
+      <key>UTTypeDescription</key>
+      <string>Lantern Word Document</string>
+      <key>UTTypeConformsTo</key>
+      <array>
+        <string>public.data</string>
+        <string>public.content</string>
+      </array>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key>
+        <array>
+          <string>lword</string>
+        </array>
+        <key>public.mime-type</key>
+        <string>application/x-lantern-word</string>
+      </dict>
     </dict>
   </array>
 </dict>

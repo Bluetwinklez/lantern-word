@@ -6,8 +6,15 @@ use lantern_word_doc::Document;
 #[cfg(not(target_arch = "wasm32"))]
 mod safe_save;
 
+/// The filename extension for a header-tagged native document.
+pub const NATIVE_EXT: &str = "lword";
+/// The compound suffix historically used for bare document JSON.
+pub const LEGACY_NATIVE_SUFFIX: &str = "wcraft.json";
+const NATIVE_HEADER: &[u8] = b"LANTERN-WORD/1\n";
+
 /// Formats Lantern Word opens.
 pub const OPEN_EXTS: &[&str] = &[
+    NATIVE_EXT,
     "docx",
     "docm",
     "dotx",
@@ -29,12 +36,12 @@ pub const OPEN_EXTS: &[&str] = &[
     "latex",
     "ltx",
     "xml",
-    "wcraft.json",
+    LEGACY_NATIVE_SUFFIX,
     "json",
 ];
 /// Formats Lantern Word saves (Save As).
 pub const SAVE_EXTS: &[&str] =
-    &["docx", "docm", "dotx", "dotm", "pdf", "txt", "md", "html", "epub", "rtf", "odt", "ott", "fodt", "tex", "png", "json", "xml"];
+    &[NATIVE_EXT, "docx", "docm", "dotx", "dotm", "pdf", "txt", "md", "html", "epub", "rtf", "odt", "ott", "fodt", "tex", "png", "xml"];
 
 /// Magic number for ZIP package signatures (used by .docx/.docm/.dotx/.dotm).
 const ZIP_SIG: &[u8] = b"PK\x03\x04";
@@ -172,7 +179,7 @@ fn opened(doc: &mut Document) {
     crate::cmd::references::refresh_date_fields(doc);
 }
 
-/// Parse a document from bytes; `name` gives the format by extension.
+/// Parse a document from bytes, using its signature and the extension in `name`.
 pub fn open_bytes(name: &str, bytes: &[u8]) -> Result<Document, String> {
     open_bytes_with(name, bytes, None).map(|(doc, _)| doc)
 }
@@ -236,6 +243,12 @@ pub(crate) fn register_embedded_fonts(files: Vec<(Vec<u8>, String)>) {
 
 fn read_bytes(name: &str, bytes: &[u8], password: Option<&str>, page: &lantern_word_doc::SectionProps) -> Result<(Document, bool), String> {
     let ext = ext_of(name);
+    if let Some(payload) = bytes.strip_prefix(NATIVE_HEADER) {
+        return read_native_json(name, payload).map(|doc| (doc, false));
+    }
+    if ext == NATIVE_EXT {
+        return Err(format!("{name}: missing or unsupported Lantern Word document header"));
+    }
     if matches!(ext.as_str(), "docx" | "docm" | "dotx" | "dotm" | "doc" | "dot") && lantern_word_docx::is_encrypted(bytes) {
         let mut doc = read_docx(bytes, password).map_err(|e| e.to_string())?;
         opened(&mut doc);
@@ -257,11 +270,7 @@ fn read_bytes(name: &str, bytes: &[u8], password: Option<&str>, page: &lantern_w
         }
         // Plain text goes through the formats importer: BOMs, unmarked UTF-16, Windows-1252.
         "txt" | "text" => lantern_word_formats::txt::import_on(bytes, page),
-        "json" => {
-            let mut d = serde_json::from_slice::<Document>(bytes).map_err(|e| format!("{name}: {e}"))?;
-            d.normalize_runs();
-            d
-        }
+        "json" => return read_native_json(name, bytes).map(|doc| (doc, false)),
         other => match crate::io_ext::open(other, bytes, page) {
             Some(r) => r?,
             None => return open_by_content(name, other, bytes, password, page),
@@ -269,6 +278,13 @@ fn read_bytes(name: &str, bytes: &[u8], password: Option<&str>, page: &lantern_w
     };
     opened(&mut doc);
     Ok((doc, false))
+}
+
+fn read_native_json(name: &str, bytes: &[u8]) -> Result<Document, String> {
+    let mut doc = serde_json::from_slice::<Document>(bytes).map_err(|e| format!("{name}: {e}"))?;
+    doc.normalize_runs();
+    opened(&mut doc);
+    Ok(doc)
 }
 
 /// Read a Word package (decrypted with `password` if it is encrypted), bringing in its
@@ -475,7 +491,12 @@ pub fn save_bytes_opts(name: &str, doc: &Document, opts: &ExportOptions) -> Resu
             let bytes = lantern_word_formats::txt::export(doc);
             Ok(if opts.markup && opts.comments { lantern_word_formats::comments::append("txt", doc, bytes) } else { bytes })
         }
-        "json" => serde_json::to_vec_pretty(doc).map_err(|e| e.to_string()),
+        NATIVE_EXT | "json" => {
+            // Keep bare JSON for existing files and callers that explicitly request .json.
+            let mut bytes = if ext == NATIVE_EXT { NATIVE_HEADER.to_vec() } else { Vec::new() };
+            serde_json::to_writer_pretty(&mut bytes, doc).map_err(|e| e.to_string())?;
+            Ok(bytes)
+        }
         other => match crate::io_ext::save(other, doc, opts) {
             Some(r) => r,
             None => Err(format!("{name}: can't save as `.{other}`")),
