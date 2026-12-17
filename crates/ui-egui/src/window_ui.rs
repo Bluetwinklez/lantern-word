@@ -303,6 +303,7 @@ impl WordApp {
             dictionary: _,
             font_download_notice: _,
             document_tabs: _,
+            check_updates_at_start: _,
             // Where each task pane sits, and their order.
             styles_pane_dock: _,
             styles_pane_float: _,

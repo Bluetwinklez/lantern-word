@@ -288,3 +288,18 @@ fn recent_paths_inside_home_contract_and_expand() {
         assert_eq!(a.ui.recent, vec!["/tmp/outside.docx".to_string()]);
     }
 }
+
+#[test]
+fn the_check_for_updates_at_start_is_off_by_default_and_kept_between_runs() {
+    assert!(!Prefs::default().check_updates_at_start, "a fresh profile asks for nothing");
+    let dir = store_dir("check-updates-at-start");
+    let mut first = app().with_settings(open(&dir));
+    assert!(!first.ui.check_updates_at_start);
+    assert_eq!(first.run("ui.checkUpdatesAtStart", json!({})).unwrap(), json!({"checkUpdatesAtStart": false}));
+    assert!(first.run("ui.checkUpdatesAtStart", json!({"value": "yes"})).is_err());
+    assert_eq!(first.run("ui.checkUpdatesAtStart", json!({"value": true})).unwrap(), json!({"checkUpdatesAtStart": true}));
+    assert!(matches!(first.flush_prefs(), Some(Ok(()))));
+    let mut restarted = app().with_settings(open(&dir));
+    assert_eq!(restarted.run("ui.checkUpdatesAtStart", json!({})).unwrap(), json!({"checkUpdatesAtStart": true}));
+    let _ = std::fs::remove_dir_all(&dir);
+}

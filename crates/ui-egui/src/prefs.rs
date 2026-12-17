@@ -153,6 +153,9 @@ pub struct Prefs {
     pub start_screen: bool,
     /// Open documents in tabs in a single window. Applied at startup.
     pub document_tabs: bool,
+    /// File › Options › General › Start-up: ask for a newer release when the app starts. Off by
+    /// default: nothing is sent until the person turns it on; Help › Check for Updates always works.
+    pub check_updates_at_start: bool,
     /// File › Options › Display: print the page colour (off, as in Word).
     pub print_backgrounds: bool,
     /// File › Options › Display: update fields (dates, page numbers, SEQ…) before printing.
@@ -234,6 +237,7 @@ impl Default for Prefs {
             alignment_guides: true,
             start_screen: true,
             document_tabs: false,
+            check_updates_at_start: false,
             print_backgrounds: false,
             update_fields_before_print: false,
             dictionary: Vec::new(),

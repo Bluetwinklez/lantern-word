@@ -124,8 +124,10 @@ pub(crate) fn check(app: &mut WordApp) {
 pub(crate) fn tick(app: &mut WordApp, ctx: &egui::Context) {
     #[cfg(not(target_arch = "wasm32"))]
     {
+        // The desktop app allows the check at start; the person's preference (off by default) decides.
+        let wanted = app.ui.check_updates_at_start;
         let rt = &mut app.updates_rt;
-        if rt.startup_check {
+        if rt.startup_check && wanted {
             rt.updater.check_at_start();
         }
         rt.updater.tick(ctx);
@@ -229,6 +231,40 @@ mod tests {
         assert!(!app.updates_rt.updater.prompt_open(), "no update offered");
     }
 
+    /// The check at start is off until the person turns it on: a fresh app's passes ask for nothing,
+    /// and with the preference on the first pass makes the check.
+    #[test]
+    fn the_check_at_start_waits_for_the_preference() {
+        let root = std::env::temp_dir().join(format!("lantern-word-startup-check-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let mut app = crate::WordApp::new(lantern_word_engine::Session::new(lantern_word_doc::Document::new()), crate::Services::default());
+        let counter = calls.clone();
+        app.updates_rt.updater = lantern::update::updater::Updater::new(&crate::UPDATE_APP, env!("CARGO_PKG_VERSION"))
+            .with_source(std::sync::Arc::new(move || {
+                counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                Ok(None)
+            }))
+            .with_paths(lantern::update::Paths::under(&root))
+            .with_pins_path(root.join("no-pins.toml"));
+        app.set_startup_update_check(true);
+        assert!(!app.ui.check_updates_at_start, "off by default");
+        let ctx = egui::Context::default();
+        for _ in 0..20 {
+            super::tick(&mut app, &ctx);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 0, "no check without the preference");
+        app.ui.check_updates_at_start = true;
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while calls.load(std::sync::atomic::Ordering::SeqCst) == 0 {
+            assert!(std::time::Instant::now() < deadline, "the check at start never ran with the preference on");
+            super::tick(&mut app, &ctx);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     /// The first start after an update reports what it came to without a menu click: the check at
     /// start reads the record, the result dialog opens on the dialog host by itself, and Esc closes
     /// it and clears the status.
@@ -252,6 +288,7 @@ mod tests {
                 .with_paths(lantern::update::Paths::under(&root))
                 .with_pins_path(root.join("no-pins.toml"));
             app.set_startup_update_check(true);
+            app.ui.check_updates_at_start = true;
             // The dialog host and its Escape need the framework runtime, installed before the first frame.
             let ctx = egui::Context::default();
             lantern::ui::shell::embed::install(&ctx, crate::test_harness::install_spec(), &crate::ui_fonts(crate::i18n::Lang::EN)).unwrap();

@@ -262,6 +262,7 @@ impl<'a> OptionsModel<'a> {
                 ("general.fontDownloadNotice", Bool(ui.font_download_notice)),
                 ("general.startScreen", Bool(ui.start_screen)),
                 ("general.documentTabs", Bool(ui.document_tabs)),
+                ("general.checkUpdatesAtStart", Bool(ui.check_updates_at_start)),
                 ("general.initials", Text(String::new())),
             ],
             "display" => vec![
@@ -378,6 +379,8 @@ impl PreferencesModel for OptionsModel<'_> {
                         )),
                         b("general.documentTabs", tl!("Show open documents in tabs"), app.ui.document_tabs)
                             .help(tl!("Takes effect the next time you start Lantern Word.")),
+                        b("general.checkUpdatesAtStart", tl!("Check for updates when Lantern Word starts"), app.ui.check_updates_at_start)
+                            .help(tl!("Off by default: nothing is sent until you turn this on. Help › Check for Updates always works.")),
                     ],
                 ),
                 GroupSpec::new(
@@ -688,6 +691,7 @@ impl PreferencesModel for OptionsModel<'_> {
             ("general.darkPage", Bool(v)) => self.run("view.darkMode", json!({"value": v})),
             ("general.startScreen", Bool(v)) => self.run("ui.startScreen", json!({"value": v})),
             ("general.documentTabs", Bool(v)) => self.run("ui.documentTabs", json!({"value": v})),
+            ("general.checkUpdatesAtStart", Bool(v)) => self.run("ui.checkUpdatesAtStart", json!({"value": v})),
             ("general.userName", Text(t)) => {
                 if !lantern_word_engine::cmd::protect::enforced(&self.app.session.doc) {
                     self.app.session.author = t;

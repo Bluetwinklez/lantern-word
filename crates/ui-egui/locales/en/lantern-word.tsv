@@ -62,3 +62,5 @@
 	HTTPS translation endpoint URL	HTTPS translation endpoint URL
 	This text is too large for a single request. Select a smaller range.	This text is too large for a single request. Select a smaller range.
 	Send text for translation	Send text for translation
+	Check for updates when Lantern Word starts	Check for updates when Lantern Word starts
+	Off by default: nothing is sent until you turn this on. Help › Check for Updates always works.	Off by default: nothing is sent until you turn this on. Help › Check for Updates always works.

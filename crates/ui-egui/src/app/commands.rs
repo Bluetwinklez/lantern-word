@@ -1102,6 +1102,16 @@ impl WordApp {
                 let active = self.windows.document_tabs();
                 json!({"documentTabs": self.ui.document_tabs, "active": active, "restartRequired": self.ui.document_tabs != active})
             }
+            "ui.checkUpdatesAtStart" => {
+                // File › Options › General › Start-up: `value` true or false turns asking for a newer
+                // release at start on or off (off by default); no value reads it.
+                match p.get("value") {
+                    None => {}
+                    Some(Value::Bool(on)) => self.ui.check_updates_at_start = *on,
+                    Some(_) => return Some(Err("`value` must be true or false".into())),
+                }
+                json!({"checkUpdatesAtStart": self.ui.check_updates_at_start})
+            }
             "ui.recentRemove" => {
                 // Backstage ▸ Home/Open ▸ Recent: take one document off the list (Word's context
                 // menu Remove). The path must be an entry that is on the list (#2716).
@@ -1485,6 +1495,7 @@ pub(crate) fn works_without_document(id: &str) -> bool {
             | "ui.caretAnimation"
             | "ui.startScreen"
             | "ui.documentTabs"
+            | "ui.checkUpdatesAtStart"
             | "ui.citations.provider"
             | "ui.recentRemove"
             | "ui.recentClear"

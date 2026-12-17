@@ -155,13 +155,14 @@ fn a_unit_chosen_before_regions_survives_the_rename() {
 #[test]
 fn options_panes_open_and_change_settings() {
     type Read = fn(&WordApp) -> bool;
-    let table: [(&str, Read); 15] = [
+    let table: [(&str, Read); 16] = [
         ("display.spaces", |a| a.session.prefs.marks.spaces),
         ("display.tabs", |a| a.session.prefs.marks.tabs),
         ("display.allMarks", |a| a.session.view.marks),
         ("display.rulers", |a| a.session.view.ruler),
         ("display.printBackgrounds", |a| a.ui.print_backgrounds),
         ("general.startScreen", |a| a.ui.start_screen),
+        ("general.checkUpdatesAtStart", |a| a.ui.check_updates_at_start),
         ("general.miniToolbar", |a| a.ui.mini_toolbar),
         ("general.darkPage", |a| a.session.view.dark_mode),
         ("proofing.ignoreUppercase", |a| a.session.prefs.ignore_uppercase),
