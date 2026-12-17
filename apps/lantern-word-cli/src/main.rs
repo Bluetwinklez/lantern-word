@@ -18,7 +18,7 @@ const USAGE: &str = "\
 lantern-word-cli — Lantern Word from the command line
 
 USAGE:
-  lantern-word-cli convert <in> <out> [--markup] [--update-fields] [--strict] [--format wordml2003|flatopc]
+  lantern-word-cli convert <in> <out> [--markup] [--update-fields] [--strict] [--plain] [--format wordml2003|flatopc]
                                               convert between formats (lword, docx, doc [read], pdf, odt, rtf, html, epub [write], md, tex, txt, json, png,
                                               xml); --update-fields refreshes unlocked fields before saving
                                               (if protection blocks updates, they are skipped with a warning);
@@ -88,7 +88,9 @@ USAGE:
 A password-protected Word file is opened with --password PASS, --password-file PATH or the
 LANTERN_WORD_PASSWORD environment variable; a password given on the command line is readable by
 every other process, so the other two are better. A file opened with a password is written with
-it again, as the app does. Exports that cannot carry a password (pdf, html, txt) stay plain.
+it again, as the app does. Exports that cannot carry a password (pdf, html, txt) stay plain. The
+native formats (.lword, .json) can't carry one either, so writing a protected document there fails
+unless --plain is given (convert, run, zotero), which writes it unprotected and warns on stderr.
 
 Paper: documents created here, and HTML, Markdown and text files (which give no page size), use
 the system region's paper (A4, or Letter in the US and other Letter regions), read from
@@ -371,6 +373,7 @@ const CONVERT_OPTIONS: &[OptionSpec] = &[
     OptionSpec { name: "--pdf-ua", takes_value: false },
     OptionSpec { name: "--update-fields", takes_value: false },
     OptionSpec { name: "--strict", takes_value: false },
+    OptionSpec { name: "--plain", takes_value: false },
     OptionSpec { name: "--password", takes_value: true },
     OptionSpec { name: "--password-file", takes_value: true },
 ];
@@ -392,6 +395,7 @@ const RUN_OPTIONS: &[OptionSpec] = &[
     OptionSpec { name: "--page", takes_value: true },
     OptionSpec { name: "--scale", takes_value: true },
     OptionSpec { name: "--print", takes_value: false },
+    OptionSpec { name: "--plain", takes_value: false },
     OptionSpec { name: "--author", takes_value: true },
 ];
 const COMMANDS_OPTIONS: &[OptionSpec] = &[OptionSpec { name: "--json", takes_value: false }];
@@ -486,6 +490,7 @@ const ZOTERO_OPTIONS: &[OptionSpec] = &[
     OptionSpec { name: "--cmd", takes_value: true },
     OptionSpec { name: "--save", takes_value: true },
     OptionSpec { name: "--trace", takes_value: false },
+    OptionSpec { name: "--plain", takes_value: false },
     OptionSpec { name: "--port", takes_value: true },
 ];
 
@@ -607,6 +612,29 @@ fn plain_copy(path: &str) -> bool {
     !lantern_word_engine::io::can_encrypt(path)
 }
 
+/// Whether `path` names the native `.lword` format or its bare-JSON forms (`.json`, `.wcraft.json`).
+/// None of them can carry a password, so a protected document written there would be in the clear.
+fn is_native_output(path: &str) -> bool {
+    let lower = path.to_ascii_lowercase();
+    lower.ends_with(".lword") || lower.ends_with(".json")
+}
+
+/// A password-protected document is never written to a native `.lword`/`.json` file in the clear
+/// unless `--plain` says so (then a warning goes to stderr). Checked before anything is written.
+fn check_native_output(s: &Session, out: &str, plain: bool) -> Result<(), Failure> {
+    if s.password.is_none() || !is_native_output(out) {
+        return Ok(());
+    }
+    if !plain {
+        return Err(format!(
+            "{out}: the document is password-protected and .lword/.json files can't keep the password, so it would be written in the clear. Save to .docx or .odt, or pass --plain to write it unprotected"
+        )
+        .into());
+    }
+    eprintln!("lantern-word-cli: warning: {} is written without the document's password (--plain)", escape_peer(out));
+    Ok(())
+}
+
 /// `convert <in> <out>`: `rest` is the command line after `convert`, `open` opens the input.
 fn run_convert(rest: &[String], open: impl Fn(&str, Option<&str>) -> Result<Session, Failure>) -> Result<(), Failure> {
     validate_options("convert", rest, CONVERT_OPTIONS)?;
@@ -644,6 +672,7 @@ fn run_convert(rest: &[String], open: impl Fn(&str, Option<&str>) -> Result<Sess
     }
     let password = password_from(rest)?;
     let mut s = open(&i, password.as_deref())?;
+    check_native_output(&s, &o, rest.iter().any(|a| a == "--plain"))?;
     if rest.iter().any(|a| a == "--update-fields") {
         update_fields(&mut s)?;
     }
@@ -856,7 +885,9 @@ fn run<S: AsRef<OsStr>>(args: &[S]) -> Result<(), Failure> {
             }
             let outputs: Vec<String> = script.iter().flat_map(|c| c.save.iter().cloned()).chain(cli_outputs).collect();
             // Check every output can be made before writing any, so a bad one leaves no half-done job.
+            let plain = rest.iter().any(|a| a == "--plain");
             for out in &outputs {
+                check_native_output(&s, out, plain)?;
                 let parent = Path::new(out).parent().filter(|p| !p.as_os_str().is_empty());
                 if let Some(p) = parent.filter(|p| !p.is_dir()) {
                     return Err(format!("{out}: folder {} does not exist", p.display()).into());
@@ -955,6 +986,7 @@ fn run<S: AsRef<OsStr>>(args: &[S]) -> Result<(), Failure> {
             }
             eprintln!("{} calls, {}", out.calls, if out.completed { "completed" } else { "ended without completing (cancelled?)" });
             if let Some(o) = arg_value(&rest, "--save") {
+                check_native_output(&s, &o, rest.iter().any(|a| a == "--plain"))?;
                 s.run("file.save", &json!({"path": o, "copy": plain_copy(&o)})).map_err(engine_error)?;
                 write_stdout(|w| writeln!(w, "wrote {}", escape_output_path(&o)))?;
             }
