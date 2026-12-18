@@ -560,7 +560,11 @@ impl WordApp {
     /// The window's close button (or the system) asked to quit. Returns true to let the window
     /// close; with unsaved changes it asks first and returns false.
     pub fn close_requested(&mut self) -> bool {
-        if self.printing.busy() {
+        #[cfg(not(target_arch = "wasm32"))]
+        let render_pending = self.print_render_pending();
+        #[cfg(target_arch = "wasm32")]
+        let render_pending = false;
+        if self.printing.busy() || render_pending {
             self.status(tl!("Wait for the print job to finish submitting before closing."));
             return false;
         }

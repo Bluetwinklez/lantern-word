@@ -7,6 +7,94 @@ use super::snapshot_types::LayoutEntry;
 use super::view::DRAFT_WIDTH;
 use super::{Arc, DocLayout, Document, LayoutCache, LayoutOptions, Session, StoryRef, Value, ViewMode};
 
+use std::sync::Mutex;
+
+#[derive(Clone, PartialEq)]
+struct OutputKey {
+    document: (u64, u64),
+    fonts: u64,
+    visibility: (bool, bool, HideDeleted),
+    numeral: lantern_word_layout::NumeralMode,
+    filenames: (String, String),
+    bookmark_error: Option<Arc<str>>,
+    reference_error: Option<Arc<str>>,
+}
+
+#[derive(Clone)]
+struct OutputLayout {
+    layout: Arc<DocLayout>,
+    refreshed: Option<Arc<Document>>,
+}
+
+#[derive(Clone, Default)]
+pub(super) struct OutputCache {
+    entry: Arc<Mutex<Option<(OutputKey, OutputLayout)>>>,
+    #[cfg(any(test, feature = "test-support"))]
+    full_layouts: Arc<std::sync::atomic::AtomicUsize>,
+}
+
+/// Immutable document and pagination inputs for a preview, PDF export, or print job.
+pub struct OutputSnapshot {
+    pub(crate) doc: Document,
+    key: OutputKey,
+    cache: OutputCache,
+}
+
+impl OutputSnapshot {
+    fn paginated(&self) -> OutputLayout {
+        use lantern_word_fonts::FontDb;
+        FontDb::global().with_complete_system_fonts(|| {
+            let mut key = self.key.clone();
+            key.fonts = FontDb::global_background_generation();
+            if let Some((_, output)) = self.cache.entry.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+                .as_ref().filter(|(cached, _)| *cached == key)
+            {
+                return output.clone();
+            }
+            let refreshed = crate::cmd::references::output_fields_with(
+                &self.doc,
+                key.reference_error.as_deref().unwrap_or(crate::cmd::references::REFERENCE_NOT_FOUND),
+            ).map(Arc::new);
+            let (hide_deleted, comment_balloons, hide_marked) = key.visibility;
+            let opts = LayoutOptions {
+                view: ViewMode::Print,
+                hide_deleted,
+                comment_balloons,
+                hide_marked,
+                numeral: key.numeral,
+                filename: Some(Arc::from(key.filenames.0.as_str())),
+                filepath: Some(Arc::from(key.filenames.1.as_str())),
+                output_page_refs: true,
+                bookmark_error: key.bookmark_error.clone(),
+                ..Default::default()
+            };
+            #[cfg(any(test, feature = "test-support"))]
+            self.cache.full_layouts.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let doc = refreshed.as_deref().unwrap_or(&self.doc);
+            let layout = Arc::new(lantern_word_layout::layout(doc, &mut LayoutCache::new(), &opts));
+            let output = OutputLayout { layout, refreshed };
+            *self.cache.entry.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some((key, output.clone()));
+            output
+        })
+    }
+
+    /// Get the output pages, paginating only on a cache miss.
+    pub fn layout(&self) -> Arc<DocLayout> {
+        self.paginated().layout
+    }
+
+    pub(crate) fn with_layout<T>(&self, draw: impl FnOnce(&Document, &DocLayout) -> T) -> T {
+        let output = self.paginated();
+        draw(output.refreshed.as_deref().unwrap_or(&self.doc), &output.layout)
+    }
+
+    pub(crate) fn export_pdf(&self, opts: &crate::io::ExportOptions) -> Result<Vec<u8>, String> {
+        self.with_layout(|doc, layout| {
+            crate::strict::export_pdf_layout(&crate::io_ext::pdf_document(doc), layout, opts)
+        })
+    }
+}
+
 impl Session {
     /// The current layout (recomputed when the document or view changed).
     pub fn layout(&mut self) -> Arc<DocLayout> {
@@ -225,8 +313,28 @@ impl Session {
 
     /// The print-view layout for output; `final_text` leaves tracked deletions out.
     fn output_layout(&self, markup: bool, final_text: bool) -> Arc<DocLayout> {
-        let out = crate::cmd::references::output_fields(&self.doc);
-        self.output_layout_of(out.as_ref().unwrap_or(&self.doc), markup, final_text)
+        self.output_snapshot(markup, final_text).layout()
+    }
+
+    /// Capture the print view and the cache it shares with PDF output.
+    pub fn print_layout_snapshot(&self, markup: bool) -> OutputSnapshot {
+        self.output_snapshot(markup, !markup)
+    }
+
+    pub(crate) fn output_snapshot(&self, markup: bool, final_text: bool) -> OutputSnapshot {
+        OutputSnapshot {
+            doc: self.doc.clone(),
+            key: OutputKey {
+                document: (self.document_id(), self.rev()),
+                fonts: 0,
+                visibility: (final_text, markup && self.prefs.markup.comments, self.prefs.markup.hidden_deletions()),
+                numeral: self.view.numeral.resolve(SYSTEM_LOCALE.get().map(String::as_str)),
+                filenames: self.resolved_filenames(),
+                bookmark_error: crate::locale::bookmark_error(),
+                reference_error: crate::locale::reference_error(),
+            },
+            cache: self.output_cache.clone(),
+        }
     }
 
     /// [`Session::output_layout`] of `doc`, this document as it is output; `final_text` leaves tracked deletions out.
@@ -258,8 +366,7 @@ impl Session {
     /// text to the window, and a picture put in there keeps the size it gets in the document.
     pub(crate) fn room_at(&mut self, pos: &lantern_word_doc::Pos) -> f32 {
         let first = crate::io::text_width(&self.doc);
-        let l =
-            if !self.view.read_mode && self.view.mode == ViewMode::Print { self.layout() } else { self.output_layout_of(&self.doc, false, false) };
+        let l = self.page_layout();
         let Some((caret, page)) = l.caret_on(pos, self.page_hint).and_then(|c| Some((c, l.pages.get(c.page)?))) else { return first };
         // A page can hold several continuous sections: the body's own comes from the position.
         let at = match (pos.story, pos.path.0.first()) {
@@ -289,7 +396,13 @@ impl Session {
     /// Invalidate the cached layout (fonts changed etc.).
     pub fn relayout(&mut self) {
         self.layout = Default::default();
+        self.output_cache = Default::default();
         self.cache.clear();
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn output_full_layout_count(&self) -> usize {
+        self.output_cache.full_layouts.load(std::sync::atomic::Ordering::Relaxed)
     }
 
     /// Set the language new documents are written in ([`Session::editing_lang`]; `None` or a
@@ -347,5 +460,26 @@ mod tests {
         assert!(draft_weak.upgrade().is_none(), "superseded revision layout must be dropped");
         assert!(first_weak.upgrade().is_none(), "older revision layout must not remain live");
         drop(after_edit);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn export_after_layout_does_zero_extra_full_layouts() {
+        let _dict_guard = crate::custom_dict::dict_test_lock();
+        let session = Session::new(crate::sample::sample_document());
+        assert_eq!(session.output_full_layout_count(), 0);
+
+        let _ = session.print_layout(session.prefs.print_markup);
+        assert_eq!(session.output_full_layout_count(), 1);
+
+        let path = std::env::temp_dir().join(format!("wc-cached-export-{}.pdf", std::process::id()));
+        let export = crate::cmd::file::PdfExport::new(&session, &serde_json::json!({}), &path.to_string_lossy()).expect("pdf export");
+        export.write().expect("write pdf");
+        assert_eq!(session.output_full_layout_count(), 1, "PDF export after print layout must reuse cached layout");
+        let _ = std::fs::remove_file(&path);
+
+        let _ = session.print_pdf(&serde_json::json!({})).expect("print_pdf");
+        let _ = session.print_job_pdf(&serde_json::json!({})).expect("print_job_pdf");
+        assert_eq!(session.output_full_layout_count(), 1, "print PDF rendering must reuse cached layout");
     }
 }

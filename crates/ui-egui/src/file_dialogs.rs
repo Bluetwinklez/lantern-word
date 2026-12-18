@@ -95,7 +95,7 @@ fn usable_default_location(saved: Option<&str>) -> Option<std::path::PathBuf> {
 }
 
 /// A path as the status line shows it: isolated in a right-to-left interface, unchanged otherwise.
-fn interface_path(path: &str) -> String {
+pub(crate) fn interface_path(path: &str) -> String {
     let dir = if crate::i18n::current().rtl() { lantern::i18n::Direction::Rtl } else { lantern::i18n::Direction::Ltr };
     lantern::i18n::path(path, dir)
 }
@@ -476,7 +476,9 @@ impl WordApp {
                 };
                 let r = if ext == "png" {
                     self.run("file.exportPng", json!({"path": path}))
-                } else if matches!(ext.as_str(), "pdfa-1b" | "pdfa-2b" | "pdfua" | "epub") {
+                } else if ext == "pdf" {
+                    self.run("file.exportPdf", json!({"path": path}))
+                } else if matches!(ext.as_str(), "pdfa-1b" | "pdfa-2b" | "pdfua") {
                     let named = crate::print_page::export_name(&path, &ext);
                     if named != path {
                         path = named;
@@ -485,14 +487,24 @@ impl WordApp {
                             return Err(self.fail_export(error));
                         }
                     }
-                    let mut params = json!({"path": path, "copy": true});
+                    let mut params = json!({"path": path});
                     if let Some(profile) = ext.strip_prefix("pdfa-") {
                         params["pdfA"] = json!(profile);
                     }
                     if ext == "pdfua" {
                         params["pdfUA"] = json!(true);
                     }
-                    self.run("file.saveAs", params)
+                    self.run("file.exportPdf", params)
+                } else if ext == "epub" {
+                    let named = crate::print_page::export_name(&path, &ext);
+                    if named != path {
+                        path = named;
+                        if std::path::Path::new(&path).exists() {
+                            let error = crate::i18n::fmt(tl!("{path} already exists. Choose another name."), &[("path", &interface_path(&path))]);
+                            return Err(self.fail_export(error));
+                        }
+                    }
+                    self.run("file.saveAs", json!({"path": path, "copy": true}))
                 } else if ext == "xml" || ext == crate::print_page::EXPORT_WORD_2003 {
                     // The engine takes an explicit format only for an .xml path, and a system Save
                     // dialog lets the user type any name: give it the extension
@@ -515,6 +527,7 @@ impl WordApp {
                     self.run("file.saveAs", json!({"path": path, "copy": true}))
                 };
                 match &r {
+                    Ok(v) if v.get("pending").is_some() => {}
                     Ok(_) => {
                         self.clear_export_error();
                         self.status(crate::i18n::fmt(tl!("Exported {path}"), &[("path", &interface_path(&path))]));
@@ -530,8 +543,12 @@ impl WordApp {
                 let mut params = settings;
                 params["path"] = json!(path);
                 let r = self.run("file.printPdf", params);
-                if r.is_ok() {
-                    self.status(crate::i18n::fmt(tl!("Exported {path}"), &[("path", &interface_path(&path))]));
+                match &r {
+                    Ok(v) if v.get("pending").is_some() => {}
+                    Ok(_) => self.status(crate::i18n::fmt(tl!("Exported {path}"), &[("path", &interface_path(&path))])),
+                    Err(e) => {
+                        self.fail_export(e.clone());
+                    }
                 }
                 r
             }
@@ -614,7 +631,7 @@ impl WordApp {
         error
     }
 
-    fn clear_export_error(&mut self) {
+    pub(crate) fn clear_export_error(&mut self) {
         self.export_error.clear();
     }
 

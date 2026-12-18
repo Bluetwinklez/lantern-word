@@ -19,6 +19,7 @@ pub use views::WindowView;
 mod history;
 mod ime;
 mod layout;
+pub use layout::OutputSnapshot;
 mod lifecycle;
 mod query;
 mod run;
@@ -201,6 +202,7 @@ pub struct Session {
     ime_origin: bool,
     cache: LayoutCache,
     layout: LayoutSlots,
+    output_cache: layout::OutputCache,
     /// The word being typed, left without a spelling squiggle ([`TypedWord`]).
     typing: Option<TypedWord>,
     /// Picture edits: edited media key → original media key (Reset Picture).

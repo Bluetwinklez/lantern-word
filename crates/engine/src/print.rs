@@ -193,44 +193,91 @@ pub fn sheets(v: &Value, lay: &DocLayout, current: (usize, usize)) -> Result<Vec
 impl Session {
     /// The pages the caret (or selection) is on, in the output layout: (first, last).
     pub fn current_pages(&self, lay: &DocLayout) -> (usize, usize) {
-        let (a, b) = self.sel.ordered();
-        let first = lay.caret_on(&a, self.page_hint).map_or(0, |c| c.page);
-        let last = lay.caret_on(&b, self.page_hint).map_or(first, |c| c.page);
-        (first, last.max(first))
+        current_pages(&self.sel, self.page_hint, lay)
     }
 
     /// The document as the PDF of a print job `v` describes (see [`plan`]), with the number of
     /// distinct pages chosen and copies, as File › Print › Save these pages as PDF keeps it:
     /// links work. Does not touch the document.
     pub fn print_pdf(&self, v: &Value) -> Result<(Vec<u8>, PrintPlan), CmdError> {
-        self.print_pdf_with(v, true)
+        self.print_snapshot(v, true)?.render().map(|(bytes, plan, _)| (bytes, plan))
     }
 
-    /// The PDF sent to a printer for job `v`: [`Self::print_pdf`] without link annotations,
-    /// which print nothing, and which a printer driver can't fit to the paper ("flatten page
-    /// annotations before using shrink-to-fit", #4734).
+    /// The PDF sent to a printer, without link annotations that some drivers cannot scale.
     pub fn print_job_pdf(&self, v: &Value) -> Result<(Vec<u8>, PrintPlan), CmdError> {
-        self.print_pdf_with(v, false)
+        self.print_snapshot(v, false)?.render().map(|(bytes, plan, _)| (bytes, plan))
     }
 
-    /// Render a shared sheet plan for a saved PDF or an annotation-free printer job.
-    fn print_pdf_with(&self, v: &Value, links: bool) -> Result<(Vec<u8>, PrintPlan), CmdError> {
+    /// Capture document, selection and settings before handing the job to a worker.
+    pub fn print_snapshot(&self, v: &Value, links: bool) -> Result<PrintSnapshot, CmdError> {
         if !v.is_object() {
             return Err(CmdError::Params("print settings must be an object".into()));
         }
-        // Print Markup (File › Print) decides whether tracked changes and comments print.
-        let markup = crate::cmd::file::export_options(self, v);
-        let out = crate::cmd::references::output_fields(&self.doc);
-        let doc = out.as_ref().unwrap_or(&self.doc);
-        let lay = self.output_layout_of(doc, markup.markup, !markup.markup);
-        let plan = plan(v, lay.pages.len(), self.current_pages(&lay))?;
+        let options = crate::cmd::file::export_options(self, v);
+        Ok(PrintSnapshot {
+            output: self.print_layout_snapshot(options.markup),
+            options,
+            selection: self.sel.clone(),
+            page_hint: self.page_hint,
+            params: v.clone(),
+            links,
+            omit_backgrounds: false,
+        })
+    }
+}
+
+fn current_pages(sel: &crate::Selection, page_hint: usize, lay: &DocLayout) -> (usize, usize) {
+    let (a, b) = sel.ordered();
+    let first = lay.caret_on(&a, page_hint).map_or(0, |c| c.page);
+    let last = lay.caret_on(&b, page_hint).map_or(first, |c| c.page);
+    (first, last.max(first))
+}
+
+/// A print job independent of subsequent edits, selection changes, and window switches.
+pub struct PrintSnapshot {
+    output: crate::OutputSnapshot,
+    options: crate::io::ExportOptions,
+    selection: crate::Selection,
+    page_hint: usize,
+    params: Value,
+    links: bool,
+    omit_backgrounds: bool,
+}
+
+/// The PDF, its logical print plan, and the first physical sheet size in points.
+pub type RenderedPrint = (Vec<u8>, PrintPlan, Option<(f32, f32)>);
+
+impl PrintSnapshot {
+    /// Omit page backgrounds without changing the document or its text layout.
+    pub fn omit_backgrounds(&mut self) {
+        self.omit_backgrounds = true;
+    }
+
+    pub fn render(self) -> Result<RenderedPrint, CmdError> {
+        self.output.with_layout(|doc, lay| self.render_layout(doc, lay))
+    }
+
+    fn render_layout(&self, doc: &lantern_word_doc::Document, lay: &DocLayout) -> Result<RenderedPrint, CmdError> {
+        let v = &self.params;
+        let markup = &self.options;
+        let current = current_pages(&self.selection, self.page_hint, lay);
+        let plan = plan(v, lay.pages.len(), current)?;
         let mut single = v.clone();
         single["copies"] = json!(1);
-        let single_plan = self::plan(&single, lay.pages.len(), self.current_pages(&lay))?;
-        let paper = imposed_paper(v, &lay, &single_plan.pages)?;
+        let single_plan = self::plan(&single, lay.pages.len(), current)?;
+        let paper = imposed_paper(v, lay, &single_plan.pages)?;
+        let imposition = imposition(v)?;
+        let sheet = if self.links {
+            None
+        } else if imposition == Imposition::Single {
+            paper.or_else(|| single_plan.pages.first().and_then(|&p| lay.pages.get(p)).map(|p| (p.w - p.markup, p.h)))
+        } else {
+            imposition.sheets(lay, &single_plan.pages, paper).map_err(|e| CmdError::Failed(e.to_string()))?
+                .first().map(|s| (s.width, s.height))
+        };
         let opts = lantern_word_pdf::PdfOptions {
             pages: Some(single_plan.pages),
-            imposition: imposition(v)?,
+            imposition,
             sheet_copies: plan.copies,
             sheet_collate: p::bool(v, "collate").unwrap_or(true),
             // Repeated pages would repeat the structure tree's entries too.
@@ -238,26 +285,37 @@ impl Session {
             include_markup: markup.markup,
             comments: markup.comments,
             paper,
-            links,
+            links: self.links,
             numeral: markup.numeral,
             revisions: markup.revisions.clone(),
             compress: p::bool(v, "compress").unwrap_or(true),
             ..Default::default()
         };
-        let bytes = lantern_word_pdf::export_layout(&crate::io_ext::pdf_document(doc), &lay, &opts).map_err(|e| CmdError::Failed(e.to_string()))?;
-        Ok((bytes, plan))
+        let mut doc = crate::io_ext::pdf_document(doc);
+        if self.omit_backgrounds && (doc.settings.page_color.is_some() || doc.settings.page_picture.is_some()) {
+            doc.to_mut().settings.page_color = None;
+            doc.to_mut().settings.page_picture = None;
+        }
+        let bytes = lantern_word_pdf::export_layout(&doc, lay, &opts).map_err(|e| CmdError::Failed(e.to_string()))?;
+        Ok((bytes, plan, sheet))
     }
 }
 
 /// `file.printPdf`: write the print job's PDF to `path` (no dialogs).
 pub(crate) fn print_pdf_to_file(s: &mut Session, v: &Value) -> Result<Value, CmdError> {
     let path = p::req_str(v, "path")?;
-    let path = if path.to_ascii_lowercase().ends_with(".pdf") { path.to_string() } else { format!("{path}.pdf") };
-    let (bytes, plan) = s.print_pdf(v)?;
-    // Through `io`, so an agent confined to an automation write root (#769) can't print elsewhere.
-    #[cfg(not(target_arch = "wasm32"))]
-    crate::io::write_file(&path, &bytes).map_err(CmdError::Failed)?;
-    Ok(json!({"path": path, "pages": plan.pages.len(), "chosen": plan.chosen, "copies": plan.copies, "bytes": bytes.len()}))
+    s.print_snapshot(v, true)?.write(path)
+}
+
+impl PrintSnapshot {
+    pub fn write(self, path: &str) -> Result<Value, CmdError> {
+        let path = if path.to_ascii_lowercase().ends_with(".pdf") { path.to_string() } else { format!("{path}.pdf") };
+        let (bytes, plan, _) = self.render()?;
+        // Through `io`, so an agent confined to an automation write root (#769) can't print elsewhere.
+        #[cfg(not(target_arch = "wasm32"))]
+        crate::io::write_file(&path, &bytes).map_err(CmdError::Failed)?;
+        Ok(json!({"path": path, "pages": plan.pages.len(), "chosen": plan.chosen, "copies": plan.copies, "bytes": bytes.len()}))
+    }
 }
 
 #[cfg(test)]

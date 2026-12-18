@@ -12,6 +12,7 @@ use super::{delete_selection, sel_result};
 use crate::{CmdError, CmdResult, CommandSpec, Selection, Session, p};
 
 mod fields;
+pub(crate) use fields::output_fields_with;
 mod notes;
 mod numbers;
 mod properties;

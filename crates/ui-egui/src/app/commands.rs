@@ -522,6 +522,21 @@ impl WordApp {
             }
         }
         #[cfg(not(target_arch = "wasm32"))]
+        if matches!(id, "file.exportPdf" | "file.printPdf") {
+            self.clear_command_targets(id);
+            if let Some(error) = self.document_required_error(id) {
+                return Err(error);
+            }
+            match self.queue_pdf_export(id, &params) {
+                Ok(Some(pending)) => return Ok(pending),
+                Ok(None) => {}
+                Err(error) => {
+                    self.status(error.clone());
+                    return Err(error);
+                }
+            }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
         if let Some(pending) = self.queue_open(id, &params) {
             return Ok(pending);
         }

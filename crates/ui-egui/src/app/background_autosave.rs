@@ -1,11 +1,13 @@
 use std::collections::HashMap;
 use std::sync::{Arc, mpsc};
 
-use lantern_word_engine::cmd::file::{AutoSaveKey, PreparedAutoSave, PreparedSave, SaveSnapshot};
+use lantern_word_engine::cmd::file::{AutoSaveKey, PdfExport, PreparedAutoSave, PreparedSave, SaveSnapshot};
 use lantern_word_engine::file_access;
+use lantern_word_engine::print::{PrintSnapshot, RenderedPrint};
 use serde_json::{Value, json};
 
 use crate::file_dialogs::AfterSave;
+use crate::printing::{PrintJobSpec, finish_submit};
 
 use super::WordApp;
 
@@ -26,11 +28,24 @@ struct SaveContinuation {
     roots: Option<Arc<file_access::AutomationRoots>>,
 }
 
+struct PendingExport {
+    document: u64,
+    path: String,
+    result: mpsc::Receiver<Result<Value, String>>,
+}
+
+struct PendingPrintRender {
+    job: PrintJobSpec,
+    result: mpsc::Receiver<Result<RenderedPrint, String>>,
+}
+
 #[derive(Default)]
 pub(crate) struct State {
     enabled: bool,
     pending: HashMap<u64, PendingSave>,
     manual: HashMap<u64, ManualSave>,
+    exports: Vec<PendingExport>,
+    print_render: Option<PendingPrintRender>,
 }
 
 impl WordApp {
@@ -40,6 +55,94 @@ impl WordApp {
 
     pub(crate) fn manual_save_pending(&self, document: u64) -> bool {
         self.background_autosave.manual.contains_key(&document)
+    }
+
+    pub(crate) fn export_pending(&self, document: u64) -> bool {
+        self.background_autosave.exports.iter().any(|job| job.document == document)
+    }
+
+    pub(crate) fn print_render_pending(&self) -> bool {
+        self.background_autosave.print_render.is_some()
+    }
+
+    pub(crate) fn cancel_print_render(&mut self) -> bool {
+        self.background_autosave.print_render.take().is_some()
+    }
+
+    pub(super) fn queue_pdf_export(&mut self, id: &str, params: &Value) -> Result<Option<Value>, String> {
+        if !self.background_autosave.enabled || self.browser_saves() {
+            return Ok(None);
+        }
+        let Some(path) = params.get("path").and_then(Value::as_str) else {
+            return Ok(None);
+        };
+        let document = self.session.document_id();
+        let worker_roots = file_access::current();
+        let wake = self.ctx.clone();
+        let (tx, rx) = mpsc::channel();
+        match id {
+            "file.exportPdf" => {
+                let export = PdfExport::new(&self.session, params, path).map_err(|e| e.to_string())?;
+                self.host.jobs().spawn(
+                    "pdf-export",
+                    Box::new(move || {
+                        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                            file_access::confine(worker_roots.as_ref(), || export.write().map_err(|e| e.to_string()))
+                        }))
+                        .unwrap_or_else(|_| Err("The export worker stopped.".into()));
+                        let _ = tx.send(result);
+                        if let Some(wake) = wake {
+                            wake.request_repaint();
+                        }
+                    }),
+                );
+            }
+            "file.printPdf" => {
+                let snapshot = self.session.print_snapshot(params, true).map_err(|e| e.to_string())?;
+                let dest = path.to_string();
+                self.host.jobs().spawn(
+                    "print-pdf",
+                    Box::new(move || {
+                        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                            file_access::confine(worker_roots.as_ref(), || snapshot.write(&dest).map_err(|e| e.to_string()))
+                        }))
+                        .unwrap_or_else(|_| Err("The export worker stopped.".into()));
+                        let _ = tx.send(result);
+                        if let Some(wake) = wake {
+                            wake.request_repaint();
+                        }
+                    }),
+                );
+            }
+            _ => return Ok(None),
+        }
+        self.background_autosave.exports.push(PendingExport { document, path: path.to_string(), result: rx });
+        if let Some(ctx) = &self.ctx {
+            ctx.request_repaint();
+        }
+        Ok(Some(json!({"pending": "export"})))
+    }
+
+    pub(crate) fn queue_print_render(&mut self, snapshot: PrintSnapshot, job: PrintJobSpec) {
+        let wake = self.ctx.clone();
+        let (tx, rx) = mpsc::channel();
+        self.host.jobs().spawn(
+            "print-render",
+            Box::new(move || {
+                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    snapshot.render().map_err(|e| e.to_string())
+                }))
+                .unwrap_or_else(|_| Err("The print worker stopped.".into()));
+                let _ = tx.send(result);
+                if let Some(wake) = wake {
+                    wake.request_repaint();
+                }
+            }),
+        );
+        self.background_autosave.print_render = Some(PendingPrintRender { job, result: rx });
+        if let Some(ctx) = &self.ctx {
+            ctx.request_repaint();
+        }
     }
 
     pub(crate) fn manual_save_conflict(&self, document: u64, id: &str) -> Option<&str> {
@@ -149,6 +252,55 @@ impl WordApp {
                 self.status(error);
             }
         }
+        self.settle_exports();
+        self.settle_print_render();
+    }
+
+    fn settle_exports(&mut self) {
+        let exports = std::mem::take(&mut self.background_autosave.exports);
+        let mut remaining = Vec::with_capacity(exports.len());
+        for export in exports {
+            let result = match export.result.try_recv() {
+                Ok(result) => result,
+                Err(mpsc::TryRecvError::Empty) => {
+                    remaining.push(export);
+                    continue;
+                }
+                Err(mpsc::TryRecvError::Disconnected) => Err("The export worker stopped.".into()),
+            };
+            let shown = self.session.document_id() == export.document;
+            match result {
+                Ok(value) => {
+                    if shown {
+                        self.clear_export_error();
+                    }
+                    let written = value["path"].as_str().unwrap_or(&export.path);
+                    self.status(crate::i18n::fmt(tl!("Exported {path}"), &[("path", &crate::file_dialogs::interface_path(written))]));
+                }
+                Err(error) => {
+                    let error = tl!(&error).to_string();
+                    self.status(error.clone());
+                    if shown {
+                        self.export_error = error;
+                    }
+                }
+            }
+        }
+        self.background_autosave.exports = remaining;
+    }
+
+    fn settle_print_render(&mut self) {
+        let Some(pending) = &self.background_autosave.print_render else { return };
+        let result = match pending.result.try_recv() {
+            Ok(result) => result,
+            Err(mpsc::TryRecvError::Empty) => return,
+            Err(mpsc::TryRecvError::Disconnected) => Err("The print worker stopped.".into()),
+        };
+        let Some(pending) = self.background_autosave.print_render.take() else { return };
+        if self.quit_requested {
+            return;
+        }
+        let _ = finish_submit(self, pending.job, result);
     }
 
     pub(super) fn autosave_pending(&self, document: u64) -> bool {
@@ -296,6 +448,37 @@ mod tests {
         app.settle_manual_saves();
         assert!(!app.has_document());
         assert!(io::open_path(&path).unwrap().plain_text(StoryRef::Body).contains("New work"));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn pdf_export_after_print_layout_reuses_cached_layout_and_runs_as_job() {
+        let dir = scratch("background-pdf-export");
+        let export_path = dir.join("export.pdf");
+        let print_path = dir.join("print.pdf");
+        let session = Session::new(Document::from_text("Cached PDF export"));
+        let jobs = Arc::new(ManualJobs::new());
+        let host = Host::builder(crate::APP).jobs(jobs.clone()).build();
+        let mut app = WordApp::new(session, crate::Services::default()).with_host(Arc::new(host));
+        app.enable_background_files();
+
+        let _ = app.session.print_layout(app.session.prefs.print_markup);
+        assert_eq!(app.session.output_full_layout_count(), 1);
+
+        assert_eq!(app.run("file.exportPdf", json!({"path": export_path.to_string_lossy()})).unwrap()["pending"], "export");
+        assert!(!export_path.exists());
+        assert!(jobs.run_next());
+        assert!(std::fs::read(&export_path).unwrap().starts_with(b"%PDF"));
+        app.settle_manual_saves();
+        assert_eq!(app.session.output_full_layout_count(), 1);
+
+        assert_eq!(app.run("file.printPdf", json!({"path": print_path.to_string_lossy()})).unwrap()["pending"], "export");
+        assert!(!print_path.exists());
+        assert!(jobs.run_next());
+        assert!(std::fs::read(&print_path).unwrap().starts_with(b"%PDF"));
+        app.settle_manual_saves();
+        assert_eq!(app.session.output_full_layout_count(), 1);
+
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -269,6 +269,7 @@ impl Session {
             ime_body_epoch: _,
             cache: _,
             layout: _,
+            output_cache: _,
             typing: _,
             originals: _,
             md_source: _,

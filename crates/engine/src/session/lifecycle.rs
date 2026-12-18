@@ -147,6 +147,7 @@ impl Session {
             ime_edit_outcome: ImeEditOutcome::default(),
             #[cfg(any(test, feature = "test-support"))]
             ime_state_exhausted: false,
+            output_cache: Default::default(),
             pending_ime_application_change: false,
             ime_origin: false,
             cache,

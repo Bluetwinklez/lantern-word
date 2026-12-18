@@ -13,6 +13,10 @@ pub fn commands(app: &crate::WordApp) -> Vec<Value> {
         None => false,
     };
     let submit_params = "pagesPerSheet?: 1|2|4|6|9|16|booklet|bookletReverse; range?: all|current|selection|custom; pages?: string (1-3,5); parity?: all|odd|even; copies?: integer 1..999; collate?: bool; orientation?: auto|portrait|landscape; paper?: none|Letter|Legal|A4|… (Layout › Size names: Scale to paper size, every page scaled onto that paper and centred; the document is unchanged). Native uses the selected printer, duplex and grayscale from ui.printSettings; omitted copies/collation use current settings. Browser printing opens its dialog. Submits only when explicitly executed.";
+    #[cfg(not(target_arch = "wasm32"))]
+    let cancel_enabled = app.services.print.is_some() && (app.printing.busy() || app.print_render_pending());
+    #[cfg(target_arch = "wasm32")]
+    let cancel_enabled = app.services.print.is_some() && app.printing.busy();
     vec![
         json!({"id":"ui.printSettings", "label":"Print settings", "location":"File › Print", "shortcut":null,
             "params":"printer?: discovered name; copies?: integer 1..999; duplex?: printerDefault|off|longEdge|shortEdge|null; grayscale?: bool; refresh?: bool. Empty params inspect printer/copies/duplex/grayscale, printers, busy/discovering/ready and status/detail. Updates are atomic; refresh discovers only on native hosts. Never submits or opens a dialog.",
@@ -24,7 +28,7 @@ pub fn commands(app: &crate::WordApp) -> Vec<Value> {
         json!({"id":"ui.print", "label":"Print (alias of ui.printSubmit)", "location":"File › Print", "shortcut":null, "params":submit_params, "enabled":enabled}),
         json!({"id":"ui.printCancel", "label":"Cancel printing", "location":"File › Print", "shortcut":null,
             "params":"none. Stops the job being submitted if it hasn't started reaching the spooler (it may wait on a sleeping printer's driver); returns cancelled: true when nothing will be sent, false when the job was already being sent (cancel it from the system's print queue).",
-            "enabled": app.services.print.is_some() && app.printing.busy()}),
+            "enabled": cancel_enabled}),
     ]
 }
 
@@ -193,6 +197,11 @@ pub fn feedback(message: &Feedback, translate: impl Fn(&str) -> String) -> Strin
 /// once cancelled it is never sent, so the panel is free again at once: printer list and
 /// settings kept, the printers listed again.
 pub fn cancel(app: &mut crate::WordApp) -> Result<Value, String> {
+    #[cfg(not(target_arch = "wasm32"))]
+    if app.cancel_print_render() {
+        app.status(tl!("Printing cancelled. Nothing was sent to the printer."));
+        return Ok(json!({"cancelled": true}));
+    }
     if !app.printing.busy() {
         return Err("no print job is being submitted".into());
     }
@@ -258,6 +267,16 @@ fn job_of(settings: &Settings, collate: bool, options: Vec<(String, String)>) ->
     }
 }
 
+pub(crate) struct PrintJobSpec {
+    pub(crate) spool: lantern::print::spool::Spool,
+    pub(crate) settings: Settings,
+    pub(crate) collate: bool,
+    pub(crate) chooses: bool,
+    pub(crate) orientation: String,
+    pub(crate) mode: lantern_word_engine::print::Imposition,
+    pub(crate) named_paper: Option<&'static str>,
+}
+
 /// Build the upstream page-range/markup PDF and hand it to the spool.
 pub fn submit(app: &mut crate::WordApp, params: &Value) -> Result<Value, String> {
     let Some(spool) = app.services.print.clone() else {
@@ -272,7 +291,11 @@ pub fn submit(app: &mut crate::WordApp, params: &Value) -> Result<Value, String>
     if chooses && !app.printing.ready() {
         return Err("Select an available printer in File > Print before submitting.".into());
     }
-    if app.printing.busy() {
+    #[cfg(not(target_arch = "wasm32"))]
+    let render_pending = app.print_render_pending();
+    #[cfg(target_arch = "wasm32")]
+    let render_pending = false;
+    if app.printing.busy() || render_pending {
         return Err("A print job is already being submitted.".into());
     }
     let mut pdf_params = params.clone();
@@ -293,34 +316,37 @@ pub fn submit(app: &mut crate::WordApp, params: &Value) -> Result<Value, String>
     {
         log::warn!("updating fields before printing: {error}");
     }
-    let colour = if app.ui.print_backgrounds { None } else { app.session.doc.settings.page_color.take() };
-    let picture = if app.ui.print_backgrounds { None } else { app.session.doc.settings.page_picture.take() };
-    let pdf = app.session.print_job_pdf(&pdf_params).map_err(|error| error.to_string());
-    if colour.is_some() {
-        app.session.doc.settings.page_color = colour;
+    let mut snapshot = app.session.print_snapshot(&pdf_params, false).map_err(|error| error.to_string())?;
+    if !app.ui.print_backgrounds {
+        snapshot.omit_backgrounds();
     }
-    if picture.is_some() {
-        app.session.doc.settings.page_picture = picture;
+    let orientation = params.get("orientation").and_then(|v| v.as_str()).unwrap_or(&app.print.settings.orientation).to_owned();
+    let mode = lantern_word_engine::print::imposition(&pdf_params).map_err(|e| e.to_string())?;
+    let named_paper = lantern_word_engine::print::paper(&pdf_params).map_err(|e| e.to_string())?.map(|(name, _, _)| name);
+    let job = PrintJobSpec { spool, settings, collate, chooses, orientation, mode, named_paper };
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        app.queue_print_render(snapshot, job);
+        app.status(tl!("Submitting print job…"));
+        Ok(json!({"printing": true, "pending": true}))
     }
-    let result = pdf.and_then(|(bytes, plan)| {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let rendered = snapshot.render().map_err(|e| e.to_string());
+        finish_submit(app, job, rendered).map(|len| json!({"printing": true, "bytes": len, "pending": true}))
+    }
+}
+
+pub(crate) fn finish_submit(
+    app: &mut crate::WordApp, job: PrintJobSpec, rendered: Result<lantern_word_engine::print::RenderedPrint, String>,
+) -> Result<usize, String> {
+    let PrintJobSpec { spool, settings, collate, chooses, orientation, mode, named_paper } = job;
+    let result = rendered.and_then(|(bytes, plan, sheet)| {
         if chooses && plan.chosen.checked_mul(settings.copies as usize).is_none_or(|pages| pages > lantern_word_engine::print::MAX_PRINT_PAGES) {
             return Err("the selected pages and copies exceed the print-job page limit".into());
         }
         let len = bytes.len();
         let mut print_options = Vec::new();
-        let orientation = params.get("orientation").and_then(|v| v.as_str()).unwrap_or(&app.print.settings.orientation);
-        let mode = lantern_word_engine::print::imposition(params).map_err(|e| e.to_string())?;
-        let markup = lantern_word_engine::cmd::file::export_options(&app.session, &pdf_params).markup;
-        let lay = app.session.export_layout_with(markup);
-        // The job's first physical sheet, in points: the paper the printer must load.
-        let sheet = if mode != lantern_word_engine::print::Imposition::Single {
-            lantern_word_engine::print::sheets(params, &lay, app.session.current_pages(&lay))
-                .map_err(|e| e.to_string())?
-                .first()
-                .map(|s| (s.width, s.height))
-        } else {
-            plan.pages.first().and_then(|&page| lay.pages.get(page)).map(|p| (p.w, p.h))
-        };
         let is_landscape = if mode != lantern_word_engine::print::Imposition::Single {
             sheet.is_some_and(|(w, h)| w > h)
         } else if orientation == "landscape" {
@@ -328,16 +354,12 @@ pub fn submit(app: &mut crate::WordApp, params: &Value) -> Result<Value, String>
         } else if orientation == "portrait" {
             false
         } else {
-            let lay = app.session.export_layout();
-            lay.pages.first().is_some_and(|p| p.w > p.h)
+            sheet.is_some_and(|(w, h)| w > h)
         };
         // Ask the printer for the job's paper so it takes it from the right tray: the Scale to
         // paper size choice, else the printed pages' own size. Without it the spooler falls
         // back to its default paper and an A5 document prints on A4 (#6837).
-        let named = match lantern_word_engine::print::paper(params).ok().flatten() {
-            Some((name, _, _)) => Some(name),
-            None => sheet.and_then(|(w, h)| lantern_word_geom::paper_name(w, h)),
-        };
+        let named = named_paper.or_else(|| sheet.and_then(|(w, h)| lantern_word_geom::paper_name(w, h)));
         if let Some(media) = named.and_then(pwg_media) {
             print_options.push(("media".into(), media.into()));
         }
@@ -356,7 +378,7 @@ pub fn submit(app: &mut crate::WordApp, params: &Value) -> Result<Value, String>
     match result {
         Ok(len) => {
             app.status(tl!("Submitting print job…"));
-            Ok(json!({"printing": true, "bytes": len, "pending": true}))
+            Ok(len)
         }
         Err(error) => {
             log::error!("print failed: {error}");

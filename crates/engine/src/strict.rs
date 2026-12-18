@@ -232,17 +232,25 @@ pub(crate) fn export_pdf(doc: &Document, opts: &ExportOptions, inspect: impl FnO
     let pdf = pdf_options(opts);
     let (bytes, lay) = if opts.strict {
         let lay = pdf_layout(doc, &pdf);
-        let report = strict_report(doc, &lay, &pdf.display_options(), None, StrictOutput::Pdf);
-        if !report.passed() {
-            return Err(report.refusal());
-        }
-        let bytes = lantern_word_pdf::export_layout(doc, &lay, &pdf).map_err(|e| e.to_string())?;
+        let bytes = export_pdf_layout(doc, &lay, opts)?;
         (bytes, lay)
     } else {
         lantern_word_pdf::export_and_layout(doc, &pdf).map_err(|e| e.to_string())?
     };
     inspect(&lay);
     Ok(bytes)
+}
+
+/// Export already-paginated output, including the optional strict check.
+pub(crate) fn export_pdf_layout(doc: &Document, lay: &DocLayout, opts: &ExportOptions) -> Result<Vec<u8>, String> {
+    let pdf = pdf_options(opts);
+    if opts.strict {
+        let report = strict_report(doc, lay, &pdf.display_options(), None, StrictOutput::Pdf);
+        if !report.passed() {
+            return Err(report.refusal());
+        }
+    }
+    lantern_word_pdf::export_layout(doc, lay, &pdf).map_err(|e| e.to_string())
 }
 
 /// Is `path` a PDF or PNG output (the only outputs a strict export applies to)?

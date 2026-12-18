@@ -131,10 +131,7 @@ pub fn specs() -> Vec<CommandSpec> {
                 s.push_ui_request(request);
                 return Ok(json!({"exported": false}));
             };
-            let path = if path.to_ascii_lowercase().ends_with(".pdf") { path.to_string() } else { format!("{path}.pdf") };
-            let opts = crate::io::ExportOptions { pdf_a, pdf_ua, ..export_options(s, v) };
-            crate::io::save_path_with(std::path::Path::new(&path), &s.doc, None, &opts).map_err(CmdError::Failed)?;
-            Ok(json!({"path": path, "markup": opts.markup}))
+            PdfExport::new(s, v, path)?.write()
         })
         .params(r#"{"path": string, "pdfA"?: "1b" | "2b", "pdfUA"?: bool (accessible PDF/UA-1: tagged, titled and with an outline; refused, writing nothing, if the result would not conform; combines with pdfA "2b"), "markup"?: bool (Print Markup: tracked changes marked up and each page scaled down beside the comments in balloons; default file.printMarkup), "strict"?: bool (refuse, writing nothing, if a character can't be drawn or a picture is missing; see file.strictReport)}"#)
         .pure(),
@@ -673,6 +670,30 @@ fn save_as(s: &mut Session, v: &Value) -> CmdResult {
         return Ok(json!({"saved": false}));
     }
     save(s, v)
+}
+
+/// A PDF copy ready to paginate and write on a worker.
+pub struct PdfExport {
+    path: String,
+    output: crate::OutputSnapshot,
+    options: crate::io::ExportOptions,
+}
+
+impl PdfExport {
+    pub fn new(s: &Session, v: &Value, path: &str) -> Result<Self, CmdError> {
+        let pdf_a = pdf_a_option(v, "document.pdf")?;
+        let pdf_ua = pdf_ua_option(v, "document.pdf")?;
+        let options = crate::io::ExportOptions { pdf_a, pdf_ua, ..export_options(s, v) };
+        let path = if path.to_ascii_lowercase().ends_with(".pdf") { path.to_string() } else { format!("{path}.pdf") };
+        let output = s.print_layout_snapshot(options.markup);
+        Ok(Self { path, output, options })
+    }
+
+    pub fn write(self) -> CmdResult {
+        let bytes = self.output.export_pdf(&self.options).map_err(CmdError::Failed)?;
+        crate::io::write_file(&self.path, &bytes).map_err(CmdError::Failed)?;
+        Ok(json!({"path": self.path, "markup": self.options.markup}))
+    }
 }
 
 /// How a copy is written: Print Markup from the command's `markup`, else the File › Print
