@@ -18033,3 +18033,75 @@ fn accessible_pdf_option_is_checked_before_writing_and_identified() {
     assert!(session.run("file.saveAs", &json!({"path": "unused.docx", "pdfUA": true})).is_err());
     assert!(!std::path::Path::new("unused.docx").exists());
 }
+
+#[test]
+fn native_lword_accepts_bom_and_crlf_and_reports_newer_versions() {
+    let doc = lantern_word_doc::Document::from_text("Native header test");
+    let lword = crate::io::save_bytes("test.lword", &doc).unwrap();
+    let payload = lword.strip_prefix(b"LANTERN-WORD/1\n").unwrap();
+
+    // crlf.lword: CRLF after the header and in the JSON body.
+    let mut crlf = b"LANTERN-WORD/1\r\n".to_vec();
+    for &b in payload {
+        if b == b'\n' {
+            crlf.extend_from_slice(b"\r\n");
+        } else {
+            crlf.push(b);
+        }
+    }
+    let opened_crlf = crate::io::open_bytes("crlf.lword", &crlf).unwrap();
+    assert_eq!(opened_crlf.plain_text(StoryRef::Body), "Native header test");
+
+    // bom.lword: UTF-8 BOM before the header (both LF and CRLF).
+    let mut bom = vec![0xEF, 0xBB, 0xBF];
+    bom.extend_from_slice(&lword);
+    let opened_bom = crate::io::open_bytes("bom.lword", &bom).unwrap();
+    assert_eq!(opened_bom.plain_text(StoryRef::Body), "Native header test");
+
+    let mut bom_crlf = vec![0xEF, 0xBB, 0xBF];
+    bom_crlf.extend_from_slice(&crlf);
+    let opened_bom_crlf = crate::io::open_bytes("bom_crlf.lword", &bom_crlf).unwrap();
+    assert_eq!(opened_bom_crlf.plain_text(StoryRef::Body), "Native header test");
+
+    // /2 header: reports a newer-version error.
+    let err_v2 = crate::io::open_bytes("future.lword", b"LANTERN-WORD/2\n{}").unwrap_err();
+    assert!(err_v2.contains("made by a newer version"), "{err_v2}");
+    let err_v2_bom_crlf = crate::io::open_bytes("future.lword", b"\xEF\xBB\xBFLANTERN-WORD/2\r\n{}").unwrap_err();
+    assert!(err_v2_bom_crlf.contains("made by a newer version"), "{err_v2_bom_crlf}");
+
+    // /0 header: unsupported.
+    let err_v0 = crate::io::open_bytes("zero.lword", b"LANTERN-WORD/0\n{}").unwrap_err();
+    assert!(err_v0.contains("missing or unsupported Lantern Word document header"), "{err_v0}");
+}
+
+#[test]
+fn headerless_lword_sniffs_bare_json_and_zip_and_keeps_legacy_extensions_working() {
+    let doc = lantern_word_doc::Document::from_text("Sniffed native content");
+    let json_bytes = crate::io::save_bytes("legacy.json", &doc).unwrap();
+    let docx_bytes = crate::io::save_bytes("package.docx", &doc).unwrap();
+
+    // json-as.lword: bare JSON (and with BOM) under .lword.
+    let opened_json = crate::io::open_bytes("json-as.lword", &json_bytes).unwrap();
+    assert_eq!(opened_json.plain_text(StoryRef::Body), "Sniffed native content");
+
+    let mut bom_json = vec![0xEF, 0xBB, 0xBF];
+    bom_json.extend_from_slice(&json_bytes);
+    let opened_bom_json = crate::io::open_bytes("bom-json-as.lword", &bom_json).unwrap();
+    assert_eq!(opened_bom_json.plain_text(StoryRef::Body), "Sniffed native content");
+
+    // docx-as.lword: ZIP package under .lword.
+    let opened_zip = crate::io::open_bytes("docx-as.lword", &docx_bytes).unwrap();
+    assert_eq!(opened_zip.plain_text(StoryRef::Body), "Sniffed native content");
+
+    // Garbage / empty .lword still fails with the header error.
+    for bad in [b"" as &[u8], b"not a lantern word document"] {
+        let err = crate::io::open_bytes("bad.lword", bad).unwrap_err();
+        assert!(err.contains("missing or unsupported Lantern Word document header"), "{err}");
+    }
+
+    // Legacy extensions (.json, .wcraft.json) stay openable.
+    for legacy in ["legacy.json", "legacy.wcraft.json"] {
+        let opened_legacy = crate::io::open_bytes(legacy, &json_bytes).unwrap();
+        assert_eq!(opened_legacy.plain_text(StoryRef::Body), "Sniffed native content");
+    }
+}

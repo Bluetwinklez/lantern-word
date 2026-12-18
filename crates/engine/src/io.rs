@@ -11,6 +11,9 @@ pub const NATIVE_EXT: &str = "lword";
 /// The compound suffix historically used for bare document JSON.
 pub const LEGACY_NATIVE_SUFFIX: &str = "wcraft.json";
 const NATIVE_HEADER: &[u8] = b"LANTERN-WORD/1\n";
+const NATIVE_HEADER_PREFIX: &[u8] = b"LANTERN-WORD/";
+const NATIVE_VERSION: u64 = 1;
+const UTF8_BOM: &[u8] = &[0xEF, 0xBB, 0xBF];
 
 /// Formats Lantern Word opens.
 pub const OPEN_EXTS: &[&str] = &[
@@ -241,12 +244,50 @@ pub(crate) fn register_embedded_fonts(files: Vec<(Vec<u8>, String)>) {
     }
 }
 
+enum NativeHeader<'a> {
+    Current(&'a [u8]),
+    NewerVersion(Option<u64>),
+    Unsupported,
+}
+
+fn parse_native_header(bytes: &[u8]) -> Option<NativeHeader<'_>> {
+    let s = bytes.strip_prefix(UTF8_BOM).unwrap_or(bytes);
+    let rest = s.strip_prefix(NATIVE_HEADER_PREFIX)?;
+    let head = &rest[..rest.len().min(64)];
+    let nl = head.iter().position(|&b| b == b'\n')?;
+    let line = head[..nl].strip_suffix(b"\r").unwrap_or(&head[..nl]);
+    if line.is_empty() || !line.iter().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let payload = &rest[nl + 1..];
+    match std::str::from_utf8(line).ok().and_then(|v| v.parse::<u64>().ok()) {
+        Some(NATIVE_VERSION) => Some(NativeHeader::Current(payload)),
+        Some(v) if v > NATIVE_VERSION => Some(NativeHeader::NewerVersion(Some(v))),
+        None => Some(NativeHeader::NewerVersion(None)),
+        Some(_) => Some(NativeHeader::Unsupported),
+    }
+}
+
 fn read_bytes(name: &str, bytes: &[u8], password: Option<&str>, page: &lantern_word_doc::SectionProps) -> Result<(Document, bool), String> {
     let ext = ext_of(name);
-    if let Some(payload) = bytes.strip_prefix(NATIVE_HEADER) {
-        return read_native_json(name, payload).map(|doc| (doc, false));
+    if let Some(header) = parse_native_header(bytes) {
+        return match header {
+            NativeHeader::Current(payload) => read_native_json(name, payload).map(|doc| (doc, false)),
+            NativeHeader::NewerVersion(Some(ver)) => {
+                Err(format!("{name}: this document was made by a newer version of Lantern Word (format version {ver})"))
+            }
+            NativeHeader::NewerVersion(None) => Err(format!("{name}: this document was made by a newer version of Lantern Word")),
+            NativeHeader::Unsupported => Err(format!("{name}: missing or unsupported Lantern Word document header")),
+        };
     }
     if ext == NATIVE_EXT {
+        let trimmed = after_bom(bytes);
+        if trimmed.starts_with(b"{") && !trimmed.starts_with(b"{\\rtf") {
+            return read_native_json(name, bytes).map(|doc| (doc, false));
+        }
+        if bytes.starts_with(ZIP_SIG) {
+            return open_by_content(name, &ext, bytes, password, page);
+        }
         return Err(format!("{name}: missing or unsupported Lantern Word document header"));
     }
     if matches!(ext.as_str(), "docx" | "docm" | "dotx" | "dotm" | "doc" | "dot") && lantern_word_docx::is_encrypted(bytes) {
@@ -281,6 +322,7 @@ fn read_bytes(name: &str, bytes: &[u8], password: Option<&str>, page: &lantern_w
 }
 
 fn read_native_json(name: &str, bytes: &[u8]) -> Result<Document, String> {
+    let bytes = bytes.strip_prefix(UTF8_BOM).unwrap_or(bytes);
     let mut doc = serde_json::from_slice::<Document>(bytes).map_err(|e| format!("{name}: {e}"))?;
     doc.normalize_runs();
     opened(&mut doc);
@@ -395,7 +437,7 @@ fn signature_contradicts(ext: &str, bytes: &[u8]) -> bool {
 
 /// The bytes after a UTF-8 byte-order mark and leading white space.
 fn after_bom(bytes: &[u8]) -> &[u8] {
-    let b = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF][..]).unwrap_or(bytes);
+    let b = bytes.strip_prefix(UTF8_BOM).unwrap_or(bytes);
     let start = b.iter().position(|c| !c.is_ascii_whitespace()).unwrap_or(b.len());
     b.get(start..).unwrap_or_default()
 }
