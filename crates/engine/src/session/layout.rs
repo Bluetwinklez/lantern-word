@@ -263,7 +263,7 @@ impl Session {
             Some(p) if Self::prog_matches(&p, &key) => p,
             _ => ProgressiveState {
                 key: key.clone(),
-                pass: lantern_word_layout::ProgressiveLayout::start(&self.doc, opts),
+                pass: lantern_word_layout::ProgressiveLayout::resume_or_start(&self.doc, &mut self.cache, opts),
                 progress: lantern_word_layout::LayoutProgress { blocks_done: 0, blocks_total: self.doc.body.len(), pages_done: 0 },
             },
         };
@@ -308,7 +308,7 @@ impl Session {
             return e.5.clone();
         }
         self.progressive = None;
-        let l = Arc::new(lantern_word_layout::layout(&self.doc, &mut self.cache, &opts));
+        let l = Arc::new(lantern_word_layout::layout_incremental(&self.doc, &mut self.cache, &opts));
         self.store_layout(key, l.clone());
         l
     }
@@ -376,6 +376,7 @@ impl Session {
         copy.system_region = self.system_region.clone();
         copy.editing_lang = self.editing_lang.clone();
         // The copy shares the paragraph layouts, so only what the command changed is laid out.
+        let saved_inc = self.cache.take_incremental();
         std::mem::swap(&mut copy.cache, &mut self.cache);
         let layout = copy.run(id, params).is_ok().then(|| {
             let typing = typing.and_then(|t| {
@@ -385,6 +386,7 @@ impl Session {
             copy.layout_with(typing)
         });
         std::mem::swap(&mut copy.cache, &mut self.cache);
+        self.cache.restore_incremental(saved_inc);
         layout.map(|l| (copy.doc, copy.sel, l))
     }
 
@@ -601,5 +603,35 @@ mod tests {
         let full = session.layout();
         assert!(session.layout_progress().is_none());
         assert!(full.pages.len() > partial.pages.len());
+    }
+
+    #[test]
+    fn incremental_session_edit_on_page_n_matches_cold_layout() {
+        let _dict_guard = crate::custom_dict::dict_test_lock();
+        let mut doc = Document::new();
+        let huge = lantern_word_doc::CharProps { size: Some(120.0), ..Default::default() };
+        doc.body = (0..120)
+            .map(|i| lantern_word_doc::para_block(lantern_word_doc::Paragraph::with_text(&format!("Line {i} content"), huge.clone())))
+            .collect();
+        let mut session = Session::new(doc);
+
+        let first = session.layout();
+        assert!(first.pages.len() >= 6);
+
+        let target_block = first.pages[4].first_block + 1;
+        session.sel = Selection::caret(lantern_word_doc::Pos::body(target_block, 0));
+        session.run("text.insert", &serde_json::json!({"text": "edited "})).expect("insert");
+
+        let after = session.layout();
+        let typing = session.typing_word();
+        let (_, opts) = session.layout_key_and_opts(typing);
+        let cold = lantern_word_layout::layout(&session.doc, &mut LayoutCache::new(), &opts);
+        assert_eq!(after.pages.len(), cold.pages.len());
+        assert_eq!(after.index, cold.index);
+        for (i, (a, b)) in after.pages.iter().zip(&cold.pages).enumerate() {
+            assert_eq!(a.first_block, b.first_block, "page {i} first_block");
+            assert_eq!(a.number, b.number, "page {i} number");
+            assert_eq!(format!("{:?}", a.items), format!("{:?}", b.items), "page {i} items");
+        }
     }
 }

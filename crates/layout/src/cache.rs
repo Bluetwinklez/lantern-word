@@ -63,6 +63,8 @@ pub struct LayoutCache {
     /// (shared, so an edited block is a different pointer) and `env` (styles and numbering). Kept
     /// while both are unchanged, so headers using STYLEREF don't rebuild it on every pass.
     pub(crate) styleref: Option<(Blocks, u64, Arc<styleref::StyleIndex>)>,
+    /// Cached pagination state for incremental repagination from the changed page.
+    pub(crate) incremental: Option<Box<crate::pass::IncrementalLayout>>,
     pub hits: u64,
     pub misses: u64,
 }
@@ -83,6 +85,17 @@ impl LayoutCache {
         self.outlines.clear();
         self.styles_env = None;
         self.styleref = None;
+        self.incremental = None;
+    }
+
+    /// Take the incremental pagination cache, leaving `None` (e.g. during a live preview).
+    pub fn take_incremental(&mut self) -> Option<Box<crate::pass::IncrementalLayout>> {
+        self.incremental.take()
+    }
+
+    /// Restore a previously taken incremental pagination cache.
+    pub fn restore_incremental(&mut self, inc: Option<Box<crate::pass::IncrementalLayout>>) {
+        self.incremental = inc;
     }
 
     /// The STYLEREF style index for `doc`, rebuilt only when the body or the styles changed.

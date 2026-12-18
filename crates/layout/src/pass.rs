@@ -914,6 +914,7 @@ pub enum LayoutSlice {
     Done(DocLayout),
 }
 
+#[derive(Clone)]
 struct SavedBuilder {
     pages: Vec<Page>,
     page_format: lantern_word_doc::section::NumFormat,
@@ -1149,6 +1150,7 @@ impl SavedCtx {
     }
 }
 
+#[derive(Clone)]
 struct SavedSnap {
     pb: SavedBuilder,
     pages: usize,
@@ -1211,6 +1213,70 @@ struct PassState {
     ctx: SavedCtx,
 }
 
+#[derive(Clone)]
+struct PageCheckpoint {
+    page_idx: usize,
+    pb_len: usize,
+    last_page: Option<(Page, usize, Vec<std::ops::Range<usize>>)>,
+    si: usize,
+    block: usize,
+    section_started: bool,
+    section_last: usize,
+    section_balance: bool,
+    section_body_top: f32,
+    section_from: Option<(usize, SavedSnap)>,
+    prev_turn: TextDirection,
+    endnotes: VecDeque<(u32, usize)>,
+    boxes_discarded: usize,
+    builder: SavedBuilder,
+    counters: Counters,
+    fields: FieldCtx,
+    notes_hash: u64,
+    eq_count: u32,
+    boxes: lantern_word_doc::BoxBudget,
+    grid: para::Grid,
+    hide_deleted: super::HideDeleted,
+    uses_totals: bool,
+    track_totals: bool,
+    pct_base: Option<f32>,
+    joined: Option<super::ctx::Joining>,
+    mirror: bool,
+    pin: Option<super::ctx::Pin>,
+    floats_above: HashMap<(usize, usize), Option<(usize, WrapArea)>>,
+    header_repeats: usize,
+}
+
+/// Cached pagination state for incremental repagination from the changed page.
+pub struct IncrementalLayout {
+    env_hash: u64,
+    opts: LayoutOptions,
+    body: super::Blocks,
+    sections: Vec<SectionProps>,
+    last_section: SectionProps,
+    parts: std::collections::BTreeMap<u32, lantern_word_doc::Part>,
+    settings: lantern_word_doc::Settings,
+    core_title: String,
+    core_creator: String,
+    footnote_separators: lantern_word_doc::NoteSeparators,
+    endnote_separators: lantern_word_doc::NoteSeparators,
+    comments: std::collections::BTreeMap<u32, lantern_word_doc::Comment>,
+    revisions: Vec<lantern_word_doc::Revision>,
+    media: std::collections::BTreeMap<String, Arc<Vec<u8>>>,
+    mode: Mode,
+    first_sect: SectionProps,
+    web_sect: Option<SectionProps>,
+    turned: Vec<Option<SectionProps>>,
+    totals: Totals,
+    early: EarlyFloats,
+    note_pages: HashMap<u32, usize>,
+    marks: Option<Arc<BookmarkPages>>,
+    chain_even: Arc<std::collections::BTreeSet<u32>>,
+    raw_pages: Vec<Page>,
+    raw_behind: Vec<usize>,
+    raw_front: Vec<Vec<std::ops::Range<usize>>>,
+    checkpoints: Vec<PageCheckpoint>,
+}
+
 /// Resumable multi-pass document layout.
 pub struct ProgressiveLayout {
     t0: f64,
@@ -1231,6 +1297,10 @@ pub struct ProgressiveLayout {
     blocks_done: usize,
     blocks_total: usize,
     pages_done: usize,
+    resumed: bool,
+    resumed_from_page: usize,
+    blocks_laid_out: usize,
+    checkpoints: Vec<PageCheckpoint>,
 }
 
 impl ProgressiveLayout {
@@ -1260,7 +1330,31 @@ impl ProgressiveLayout {
             blocks_done: 0,
             blocks_total: doc.body.len(),
             pages_done: 0,
+            resumed: false,
+            resumed_from_page: 0,
+            blocks_laid_out: 0,
+            checkpoints: Vec::new(),
         }
+    }
+
+    /// Start a progressive layout, resuming from the changed page if `cache` holds a
+    /// compatible previous pagination state.
+    pub fn resume_or_start(doc: &Document, cache: &mut LayoutCache, opts: LayoutOptions) -> Self {
+        if let Some(prog) = try_resume(doc, cache, &opts) {
+            cache.used.clear();
+            return prog;
+        }
+        Self::start(doc, opts)
+    }
+
+    /// Page index this layout resumed from (`0` for a cold full layout).
+    pub fn resumed_from_page(&self) -> usize {
+        self.resumed_from_page
+    }
+
+    /// Number of body blocks placed during this layout pass.
+    pub fn blocks_laid_out(&self) -> usize {
+        self.blocks_laid_out
     }
 
     pub fn progress(&self) -> LayoutProgress {
@@ -1345,9 +1439,16 @@ impl ProgressiveLayout {
 
                 let mut from = state.section_from.take().map(|(b, s)| (b, s.into_snap(sect, &self.early)));
                 while state.block <= state.section_last && ctx.doc.body.get(state.block).is_some() {
+                    if !state.mode.web && !pb.pages.is_empty() {
+                        let cur_page = pb.pages.len() - 1;
+                        if self.checkpoints.last().is_none_or(|c| c.page_idx < cur_page) {
+                            self.checkpoints.push(capture_checkpoint(&state, &pb, &ctx, from.as_ref(), cur_page));
+                        }
+                    }
                     let before = state.section_balance.then(|| (pb.pages.len(), Snap::take(&mut pb, &ctx)));
                     pb.mark_block();
                     place_block(&mut ctx, &mut pb, &state.outline, state.block, state.section_body_top);
+                    self.blocks_laid_out += 1;
                     if let Some((pages, snap)) = before
                         && pb.pages.len() != pages
                     {
@@ -1368,7 +1469,10 @@ impl ProgressiveLayout {
                         return LayoutSlice::Partial { layout: preview, progress: self.progress() };
                     }
                 }
-                let discarded = from.map_or(0, |(first, snap)| balance_columns(&mut ctx, &mut pb, (first, state.block), &snap, state.section_body_top));
+                let discarded = from.map_or(0, |(first, snap)| {
+                    self.checkpoints.retain(|c| c.page_idx < snap.pages.saturating_sub(1));
+                    balance_columns(&mut ctx, &mut pb, (first, state.block), &snap, state.section_body_top)
+                });
                 state.boxes_discarded += discarded;
                 section_endnotes(&mut ctx, &mut pb, &mut state.endnotes, (sect, si, state.block));
                 state.section_started = false;
@@ -1380,6 +1484,7 @@ impl ProgressiveLayout {
             }
             let rest: Vec<u32> = state.endnotes.into_iter().map(|(id, _)| id).collect();
             place_endnotes(&mut ctx, &mut pb, rest, state.block);
+            let raw_snapshot = (!state.mode.web).then(|| (pb.pages.clone(), pb.behind.clone(), pb.front.clone()));
             let mut pages = finish_pages(pb, doc, sections, state.mode.web);
             if state.mode.web {
                 fit_web_page(&mut pages);
@@ -1391,6 +1496,10 @@ impl ProgressiveLayout {
             {
                 super::merge_early(&mut self.early, found);
                 self.rewraps += 1;
+                self.checkpoints.clear();
+                self.resumed = false;
+                self.resumed_from_page = 0;
+                self.blocks_laid_out = 0;
                 continue;
             }
             if !state.mode.reflow
@@ -1398,9 +1507,15 @@ impl ProgressiveLayout {
             {
                 self.totals = found;
                 self.passes += 1;
+                self.checkpoints.clear();
+                self.resumed = false;
+                self.resumed_from_page = 0;
+                self.blocks_laid_out = 0;
                 continue;
             }
-            evict_unused(ctx.cache);
+            if !self.resumed {
+                evict_unused(ctx.cache);
+            }
             let mut lay = DocLayout { index: index_lines(&pages), pages, ms: 0.0, text_boxes: 0 };
             if self.opts.comment_balloons && !state.mode.web {
                 balloons::add(&mut ctx, &mut lay);
@@ -1412,6 +1527,10 @@ impl ProgressiveLayout {
                 if placed != self.note_pages {
                     self.note_pages = placed;
                     self.note_passes += 1;
+                    self.checkpoints.clear();
+                    self.resumed = false;
+                    self.resumed_from_page = 0;
+                    self.blocks_laid_out = 0;
                     continue;
                 }
             }
@@ -1422,6 +1541,10 @@ impl ProgressiveLayout {
                     self.mark_passes += 1;
                     self.passes = 0;
                     self.note_passes = 1;
+                    self.checkpoints.clear();
+                    self.resumed = false;
+                    self.resumed_from_page = 0;
+                    self.blocks_laid_out = 0;
                     continue;
                 }
             }
@@ -1432,8 +1555,46 @@ impl ProgressiveLayout {
                     self.chain_passes += 1;
                     self.passes = 0;
                     self.note_passes = 1;
+                    self.checkpoints.clear();
+                    self.resumed = false;
+                    self.resumed_from_page = 0;
+                    self.blocks_laid_out = 0;
                     continue;
                 }
+            }
+            if let Some((raw_pages, raw_behind, raw_front)) = raw_snapshot {
+                let checkpoints = std::mem::take(&mut self.checkpoints);
+                let env_hash = ctx.cache.env;
+                let sections_props: Vec<SectionProps> = sections.iter().map(|(_, s)| (*s).clone()).collect();
+                ctx.cache.incremental = Some(Box::new(IncrementalLayout {
+                    env_hash,
+                    opts: self.opts.clone(),
+                    body: doc.body.to_vec(),
+                    sections: sections_props,
+                    last_section: doc.last_section.clone(),
+                    parts: doc.parts.clone(),
+                    settings: doc.settings.clone(),
+                    core_title: doc.core.title.clone(),
+                    core_creator: doc.core.creator.clone(),
+                    footnote_separators: doc.footnote_separators.clone(),
+                    endnote_separators: doc.endnote_separators.clone(),
+                    comments: doc.comments.clone(),
+                    revisions: doc.revisions.clone(),
+                    media: doc.media.clone(),
+                    mode: state.mode,
+                    first_sect: state.first_sect,
+                    web_sect: state.web_sect,
+                    turned: state.turned,
+                    totals: self.totals.clone(),
+                    early: self.early.clone(),
+                    note_pages: self.note_pages.clone(),
+                    marks: self.marks.clone(),
+                    chain_even: Arc::clone(&self.chain_even),
+                    raw_pages,
+                    raw_behind,
+                    raw_front,
+                    checkpoints,
+                }));
             }
             lay.ms = now_ms() - self.t0;
             self.blocks_done = doc.body.len();
@@ -1555,6 +1716,313 @@ fn build_partial_layout(
     }
     lay.text_boxes = ctx.boxes.total().saturating_sub(boxes_discarded);
     lay
+}
+
+fn snapshot_builder(pb: &PageBuilder<'_>) -> SavedBuilder {
+    SavedBuilder {
+        pages: Vec::new(),
+        page_format: pb.page_format,
+        sect_idx: pb.sect_idx,
+        col: pb.col,
+        cols: pb.cols.clone(),
+        y: pb.y,
+        top: pb.top,
+        page_top: pb.page_top,
+        bottom: pb.bottom,
+        number: pb.number,
+        web: pb.web,
+        notes: pb.notes.clone(),
+        carry: pb.carry.clone(),
+        orig_bottom: pb.orig_bottom,
+        prev: pb.prev.clone(),
+        after_break_mark: pb.after_break_mark,
+        joint: pb.joint.clone(),
+        next_starts_page: pb.next_starts_page,
+        restart_at: pb.restart_at,
+        excl: pb.excl.clone(),
+        float_tables: pb.float_tables.clone(),
+        line_no: pb.line_no,
+        page_items_start: pb.page_items_start,
+        block_marks: pb.block_marks.clone(),
+        page_valign: pb.page_valign,
+        seps: pb.seps.clone(),
+        para_end: pb.para_end,
+        behind: Vec::new(),
+        front: Vec::new(),
+        max_y: pb.max_y,
+        content_bottom: pb.content_bottom,
+        balance: pb.balance,
+        relaxed: pb.relaxed,
+        col_break_page: pb.col_break_page,
+        sect_beneath: pb.sect_beneath,
+        beneath: pb.beneath,
+        foot_top: pb.foot_top,
+        leading_floor: pb.leading_floor,
+        seeded: pb.seeded,
+        framed: pb.framed.clone(),
+        settle: pb.settle,
+        column_lines: pb.column_lines.clone(),
+    }
+}
+
+fn clone_snap(s: &Snap<'_>) -> SavedSnap {
+    let pb = s.pb.clone();
+    SavedSnap {
+        pb: snapshot_builder(&pb),
+        pages: s.pages,
+        items: s.items,
+        behind: s.behind,
+        counters: s.counters.clone(),
+        eq_count: s.eq_count,
+        page_field: s.page_field,
+        boxes: s.boxes,
+        header_repeats: s.header_repeats,
+    }
+}
+
+fn capture_checkpoint(
+    state: &PassState,
+    pb: &PageBuilder<'_>,
+    ctx: &Ctx<'_>,
+    from: Option<&(usize, Snap<'_>)>,
+    cur_page: usize,
+) -> PageCheckpoint {
+    let last_page = pb.pages.last().map(|pg| {
+        (
+            pg.clone(),
+            pb.behind.last().copied().unwrap_or(0),
+            pb.front.last().cloned().unwrap_or_default(),
+        )
+    });
+    PageCheckpoint {
+        page_idx: cur_page,
+        pb_len: pb.pages.len(),
+        last_page,
+        si: state.si,
+        block: state.block,
+        section_started: state.section_started,
+        section_last: state.section_last,
+        section_balance: state.section_balance,
+        section_body_top: state.section_body_top,
+        section_from: from.map(|(b, s)| (*b, clone_snap(s))),
+        prev_turn: state.prev_turn,
+        endnotes: state.endnotes.clone(),
+        boxes_discarded: state.boxes_discarded,
+        builder: snapshot_builder(pb),
+        counters: ctx.counters.clone(),
+        fields: ctx.fields.clone(),
+        notes_hash: ctx.notes_hash,
+        eq_count: ctx.eq_count,
+        boxes: ctx.boxes.clone(),
+        grid: ctx.grid.clone(),
+        hide_deleted: ctx.hide_deleted,
+        uses_totals: ctx.uses_totals,
+        track_totals: ctx.track_totals,
+        pct_base: ctx.pct_base,
+        joined: ctx.joined,
+        mirror: ctx.mirror,
+        pin: ctx.pin,
+        floats_above: ctx.floats_above.clone(),
+        header_repeats: ctx.header_repeats,
+    }
+}
+
+fn opts_match_except_typing(a: &LayoutOptions, b: &LayoutOptions) -> bool {
+    a.view == b.view
+        && a.web_width.to_bits() == b.web_width.to_bits()
+        && a.read_height.to_bits() == b.read_height.to_bits()
+        && a.read_line_spacing.map(f32::to_bits) == b.read_line_spacing.map(f32::to_bits)
+        && a.show_hidden == b.show_hidden
+        && a.hide_deleted == b.hide_deleted
+        && a.hide_marked == b.hide_marked
+        && a.deletions_in_balloons == b.deletions_in_balloons
+        && a.proofing == b.proofing
+        && a.numeral == b.numeral
+        && a.comment_balloons == b.comment_balloons
+        && a.field_codes == b.field_codes
+        && a.outline == b.outline
+        && a.proof == b.proof
+        && a.filename == b.filename
+        && a.filepath == b.filepath
+        && a.output_page_refs == b.output_page_refs
+        && a.bookmark_error == b.bookmark_error
+}
+
+fn non_body_matches(doc: &Document, inc: &IncrementalLayout) -> bool {
+    doc.last_section == inc.last_section
+        && doc.settings == inc.settings
+        && doc.core.title == inc.core_title
+        && doc.core.creator == inc.core_creator
+        && doc.footnote_separators == inc.footnote_separators
+        && doc.endnote_separators == inc.endnote_separators
+        && doc.comments == inc.comments
+        && doc.revisions == inc.revisions
+        && doc.parts.len() == inc.parts.len()
+        && doc.parts.iter().zip(inc.parts.iter()).all(|((k1, p1), (k2, p2))| {
+            k1 == k2
+                && p1.kind == p2.kind
+                && p1.body == p2.body
+                && p1.blocks.len() == p2.blocks.len()
+                && p1.blocks.iter().zip(p2.blocks.iter()).all(|(a, b)| Arc::ptr_eq(a, b))
+        })
+        && doc.media.len() == inc.media.len()
+        && doc.media.iter().zip(inc.media.iter()).all(|((k1, v1), (k2, v2))| k1 == k2 && Arc::ptr_eq(v1, v2))
+}
+
+fn try_resume(doc: &Document, cache: &mut LayoutCache, opts: &LayoutOptions) -> Option<ProgressiveLayout> {
+    let t0 = now_ms();
+    let env = env_hash(doc, cache, opts);
+    let inc = cache.incremental.as_deref()?;
+    if inc.mode.web || env != inc.env_hash || !opts_match_except_typing(opts, &inc.opts) || !non_body_matches(doc, inc) {
+        return None;
+    }
+    let sections = doc.sections();
+    if sections.len() != inc.sections.len() || sections.iter().zip(inc.sections.iter()).any(|((_, a), b)| *a != *b) {
+        return None;
+    }
+
+    let common = doc.body.len().min(inc.body.len());
+    let mut changed = (0..common).find(|&i| !Arc::ptr_eq(&doc.body[i], &inc.body[i])).unwrap_or(common);
+    if opts.typing_word != inc.opts.typing_word {
+        let old_rev = inc.opts.typing_word.map(|t| t.rev);
+        let new_rev = opts.typing_word.map(|t| t.rev);
+        for (i, b) in doc.body.iter().take(changed).enumerate() {
+            if let Block::Para(p) = &**b
+                && (Some(p.rev) == old_rev || Some(p.rev) == new_rev)
+            {
+                changed = i;
+                break;
+            }
+        }
+        for (i, b) in inc.body.iter().take(changed).enumerate() {
+            if let Block::Para(p) = &**b
+                && (Some(p.rev) == old_rev || Some(p.rev) == new_rev)
+            {
+                changed = i;
+                break;
+            }
+        }
+    }
+
+    let mut eff = changed;
+    while eff > 0 {
+        let Some(b) = doc.body.get(eff - 1) else { break };
+        let keep = match &**b {
+            Block::Para(p) => {
+                let rp = doc.styles.resolve_para(&p.props);
+                rp.keep_with_next || p.props.borders.is_some() || rp.borders.is_some() || p.section.is_some()
+            }
+            Block::Table(_) => false,
+        };
+        if keep {
+            eff -= 1;
+        } else {
+            break;
+        }
+    }
+
+    let idx = inc.checkpoints.partition_point(|cp| cp.block <= eff);
+    let cp_idx = idx.checked_sub(1)?;
+    let cp = &inc.checkpoints[cp_idx];
+    if cp.page_idx == 0 {
+        return None;
+    }
+    if inc.raw_pages.len() < cp.page_idx || inc.raw_behind.len() < cp.page_idx || inc.raw_front.len() < cp.page_idx {
+        return None;
+    }
+    let (last_pg, last_behind, last_front) = cp.last_page.as_ref()?.clone();
+
+    let (stacked_marks, quiet_marks) = section_marks(doc, opts, &sections);
+    let section_last = sections.get(cp.si).map_or(0, |(end, _)| (*end).min(doc.body.len().saturating_sub(1)));
+
+    let mut builder = cp.builder.clone();
+    builder.pages = inc.raw_pages[..cp.page_idx].to_vec();
+    builder.pages.push(last_pg);
+    builder.behind = inc.raw_behind[..cp.page_idx].to_vec();
+    builder.behind.push(last_behind);
+    builder.front = inc.raw_front[..cp.page_idx].to_vec();
+    builder.front.push(last_front);
+
+    let saved_ctx = SavedCtx {
+        counters: cp.counters.clone(),
+        fields: cp.fields.clone(),
+        notes_hash: cp.notes_hash,
+        numbers: HashMap::new(),
+        eq_count: cp.eq_count,
+        boxes: cp.boxes.clone(),
+        chains: textbox::Chains::with_even(Arc::clone(&inc.chain_even)),
+        grid: cp.grid.clone(),
+        hide_deleted: cp.hide_deleted,
+        uses_totals: cp.uses_totals,
+        track_totals: cp.track_totals,
+        pct_base: cp.pct_base,
+        quiet_marks,
+        joined: cp.joined,
+        stacked_marks,
+        mirror: cp.mirror,
+        table_keys: Vec::new(),
+        pin: cp.pin,
+        footer_wraps: HashMap::new(),
+        header_tables: HashMap::new(),
+        fitted: HashMap::new(),
+        floats_above: cp.floats_above.clone(),
+        alphas: Default::default(),
+        header_repeats: cp.header_repeats,
+    };
+
+    let state = PassState {
+        mode: inc.mode,
+        outline: None,
+        first_sect: inc.first_sect.clone(),
+        web_sect: inc.web_sect.clone(),
+        turned: inc.turned.clone(),
+        endnotes: cp.endnotes.clone(),
+        boxes_discarded: cp.boxes_discarded,
+        block: cp.block,
+        si: cp.si,
+        section_started: cp.section_started,
+        section_last,
+        section_balance: cp.section_balance,
+        section_body_top: cp.section_body_top,
+        section_from: cp.section_from.clone(),
+        prev_turn: cp.prev_turn,
+        builder,
+        ctx: saved_ctx,
+    };
+
+    let per_page = opts.view == ViewMode::Print
+        && sections.iter().any(|(_, s)| doc.note_options(s, false).num_restart == lantern_word_doc::section::NoteRestart::EachPage);
+    let page_refs = opts.output_page_refs && super::headers::flow_refers_to_pages(doc);
+
+    Some(ProgressiveLayout {
+        t0,
+        opts: opts.clone(),
+        per_page,
+        note_pages: inc.note_pages.clone(),
+        note_passes: 1,
+        totals: inc.totals.clone(),
+        passes: 0,
+        early: inc.early.clone(),
+        rewraps: 0,
+        page_refs,
+        marks: inc.marks.clone(),
+        mark_passes: 0,
+        chain_even: Arc::clone(&inc.chain_even),
+        chain_passes: 0,
+        active: Some(state),
+        blocks_done: cp.block,
+        blocks_total: doc.body.len(),
+        pages_done: cp.page_idx,
+        resumed: true,
+        resumed_from_page: cp.page_idx,
+        blocks_laid_out: 0,
+        checkpoints: inc.checkpoints[..=cp_idx].to_vec(),
+    })
+}
+
+/// Lay out the document, resuming from the changed page if `cache` holds a compatible previous layout.
+pub fn layout_incremental(doc: &Document, cache: &mut LayoutCache, opts: &LayoutOptions) -> DocLayout {
+    ProgressiveLayout::resume_or_start(doc, cache, opts.clone()).finish(doc, cache)
 }
 
 /// Milliseconds since an arbitrary epoch (monotonic on native; the browser's clock on the web).

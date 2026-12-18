@@ -22657,3 +22657,208 @@ fn bare_code_wingdings_bullet_draws_its_square() {
     // own glyph at the private-use code, keeping Word's line height) or not.
     assert_eq!(label.text, "\u{25AA}");
 }
+
+fn assert_layouts_equal(a: &DocLayout, b: &DocLayout) {
+    assert_eq!(a.pages.len(), b.pages.len(), "page count mismatch");
+    assert_eq!(a.text_boxes, b.text_boxes, "text_boxes mismatch");
+    assert_eq!(a.index, b.index, "index mismatch");
+    for (i, (pa, pb)) in a.pages.iter().zip(&b.pages).enumerate() {
+        assert_eq!(pa.w, pb.w, "page {i} width");
+        assert_eq!(pa.h, pb.h, "page {i} height");
+        assert_eq!(pa.section, pb.section, "page {i} section");
+        assert_eq!(pa.number, pb.number, "page {i} number");
+        assert_eq!(pa.reading, pb.reading, "page {i} reading");
+        assert_eq!(pa.body, pb.body, "page {i} body");
+        assert_eq!(pa.header_story, pb.header_story, "page {i} header_story");
+        assert_eq!(pa.footer_story, pb.footer_story, "page {i} footer_story");
+        assert_eq!(pa.hf_slot, pb.hf_slot, "page {i} hf_slot");
+        assert_eq!(pa.first_block, pb.first_block, "page {i} first_block");
+        assert_eq!(pa.markup, pb.markup, "page {i} markup");
+        assert_eq!(pa.float_tables, pb.float_tables, "page {i} float_tables");
+        assert_eq!(format!("{:?}", pa.items), format!("{:?}", pb.items), "page {i} items");
+        assert_eq!(format!("{:?}", pa.header), format!("{:?}", pb.header), "page {i} header");
+        assert_eq!(format!("{:?}", pa.footer), format!("{:?}", pb.footer), "page {i} footer");
+    }
+}
+
+fn finish_counting(mut prog: ProgressiveLayout, doc: &Document, cache: &mut LayoutCache) -> (DocLayout, usize, usize) {
+    let resumed_from = prog.resumed_from_page();
+    let lay = loop {
+        match prog.step(doc, cache, usize::MAX, f64::INFINITY) {
+            LayoutSlice::Done(lay) => break lay,
+            LayoutSlice::Partial { .. } => {}
+        }
+    };
+    (lay, resumed_from, prog.blocks_laid_out())
+}
+
+#[test]
+fn incremental_repagination_only_relays_out_from_changed_page() {
+    crate::test_fonts();
+    let mut doc = Document::new();
+    let big = CharProps { size: Some(120.0), ..Default::default() };
+    doc.body = (0..120).map(|i| para_block(Paragraph::with_text(&format!("Paragraph {i} text"), big.clone()))).collect();
+    let opts = LayoutOptions::default();
+    let mut cache = LayoutCache::new();
+
+    let (initial, resumed, laid_out) = finish_counting(ProgressiveLayout::resume_or_start(&doc, &mut cache, opts.clone()), &doc, &mut cache);
+    assert_eq!(resumed, 0);
+    assert_eq!(laid_out, doc.body.len());
+    assert!(initial.pages.len() >= 6, "expected >= 6 pages, got {}", initial.pages.len());
+
+    let target_page = 3usize;
+    let edit_block = initial.pages[target_page].first_block + 1;
+    assert!(edit_block < initial.pages[target_page + 1].first_block);
+
+    if let Some(Block::Para(p)) = doc.body.get_mut(edit_block).map(Arc::make_mut) {
+        p.text = format!("Edited paragraph {edit_block}");
+        p.runs = vec![lantern_word_doc::Run::plain(p.text.len())];
+        p.touch();
+    }
+
+    let (inc, resumed_page, blocks_laid) = finish_counting(ProgressiveLayout::resume_or_start(&doc, &mut cache, opts.clone()), &doc, &mut cache);
+    assert_eq!(resumed_page, target_page, "must resume from the changed page {target_page}");
+    assert!(
+        blocks_laid <= doc.body.len() - initial.pages[target_page].first_block,
+        "must only lay out blocks on pages >= {target_page} (laid {blocks_laid} of {})",
+        doc.body.len()
+    );
+
+    let cold = layout(&doc, &mut LayoutCache::new(), &opts);
+    assert_layouts_equal(&inc, &cold);
+}
+
+#[test]
+fn incremental_repagination_equals_cold_layout_on_corpus() {
+    crate::test_fonts();
+    let big = CharProps { size: Some(96.0), ..Default::default() };
+
+    // 1. Plain multi-page document: edit, insert, delete, and typing_word changes.
+    {
+        let mut doc = Document::new();
+        doc.body = (0..90).map(|i| para_block(Paragraph::with_text(&format!("Item {i}"), big.clone()))).collect();
+        let mut opts = LayoutOptions { proofing: true, ..Default::default() };
+        let mut cache = LayoutCache::new();
+        let initial = layout_incremental(&doc, &mut cache, &opts);
+        assert_layouts_equal(&initial, &layout(&doc, &mut LayoutCache::new(), &opts));
+
+        let b = initial.pages[2].first_block + 1;
+        if let Some(Block::Para(p)) = doc.body.get_mut(b).map(Arc::make_mut) {
+            p.text = format!("Updated item {b} with extra words");
+            p.runs = vec![lantern_word_doc::Run::plain(p.text.len())];
+            p.touch();
+            opts.typing_word = Some(TypingWord { rev: p.rev, start: 0, end: 7 });
+        }
+        let after_edit = layout_incremental(&doc, &mut cache, &opts);
+        assert_layouts_equal(&after_edit, &layout(&doc, &mut LayoutCache::new(), &opts));
+
+        // Clear typing_word and insert a paragraph on page 3.
+        opts.typing_word = None;
+        let ins = after_edit.pages[3].first_block + 1;
+        doc.body.insert(ins, para_block(Paragraph::with_text("Inserted paragraph", big.clone())));
+        let after_insert = layout_incremental(&doc, &mut cache, &opts);
+        assert_layouts_equal(&after_insert, &layout(&doc, &mut LayoutCache::new(), &opts));
+
+        // Delete a paragraph on page 2.
+        doc.body.remove(b);
+        let after_delete = layout_incremental(&doc, &mut cache, &opts);
+        assert_layouts_equal(&after_delete, &layout(&doc, &mut LayoutCache::new(), &opts));
+    }
+
+    // 2. Multi-section document with headers/footers (PAGE/NUMPAGES), mirrored margins, and footnotes.
+    {
+        let mut doc = Document::new();
+        doc.settings.mirror_margins = true;
+        let hdr_id = doc.add_part(
+            lantern_word_doc::PartKind::Header,
+            vec![para_block(Paragraph::with_text("Header", Default::default()))],
+        );
+        let ftr_id = doc.add_part(lantern_word_doc::PartKind::Footer, vec![{
+            let mut p = Paragraph::with_text("Page ", Default::default());
+            let pos = p.len();
+            let _ = p.insert_object(
+                pos,
+                InlineObject::Field { instr: "PAGE".into(), result: "1".into(), locked: false, dirty: false, code: false, form: String::new() },
+                &Default::default(),
+            );
+            let pos = p.len();
+            let _ = p.insert_object(
+                pos,
+                InlineObject::Field { instr: "NUMPAGES".into(), result: "1".into(), locked: false, dirty: false, code: false, form: String::new() },
+                &Default::default(),
+            );
+            para_block(p)
+        }]);
+        doc.last_section.headers.default = Some(hdr_id);
+        doc.last_section.footers.default = Some(ftr_id);
+        doc.body = (0..80).map(|i| para_block(Paragraph::with_text(&format!("Sec body {i}"), big.clone()))).collect();
+
+        let opts = LayoutOptions::default();
+        let mut cache = LayoutCache::new();
+        let initial = layout_incremental(&doc, &mut cache, &opts);
+        assert_layouts_equal(&initial, &layout(&doc, &mut LayoutCache::new(), &opts));
+
+        // Edit that keeps page count unchanged.
+        let b = initial.pages[2].first_block + 1;
+        if let Some(Block::Para(p)) = doc.body.get_mut(b).map(Arc::make_mut) {
+            p.text = format!("Edited sec {b}");
+            p.runs = vec![lantern_word_doc::Run::plain(p.text.len())];
+            p.touch();
+        }
+        let same_count = layout_incremental(&doc, &mut cache, &opts);
+        assert_layouts_equal(&same_count, &layout(&doc, &mut LayoutCache::new(), &opts));
+
+        // Edit that increases page count (NUMPAGES changes).
+        for k in 0..10 {
+            doc.body.insert(b + 1 + k, para_block(Paragraph::with_text("Extra page-pushing line", big.clone())));
+        }
+        let changed_count = layout_incremental(&doc, &mut cache, &opts);
+        assert_layouts_equal(&changed_count, &layout(&doc, &mut LayoutCache::new(), &opts));
+    }
+
+    // 3. Keep-with-next chain and tables.
+    {
+        let mut doc = Document::new();
+        let mut blocks = Vec::new();
+        for i in 0..60 {
+            let mut p = Paragraph::with_text(&format!("Heading {i}"), big.clone());
+            if i % 5 == 0 {
+                p.props.keep_with_next = Some(true);
+            }
+            blocks.push(para_block(p));
+        }
+        doc.body = blocks;
+        let opts = LayoutOptions::default();
+        let mut cache = LayoutCache::new();
+        let initial = layout_incremental(&doc, &mut cache, &opts);
+        assert_layouts_equal(&initial, &layout(&doc, &mut LayoutCache::new(), &opts));
+
+        let b = initial.pages[2].first_block;
+        if let Some(Block::Para(p)) = doc.body.get_mut(b).map(Arc::make_mut) {
+            p.text = "Longer paragraph after keep_with_next".into();
+            p.runs = vec![lantern_word_doc::Run::plain(p.text.len())];
+            p.touch();
+        }
+        let after = layout_incremental(&doc, &mut cache, &opts);
+        assert_layouts_equal(&after, &layout(&doc, &mut LayoutCache::new(), &opts));
+    }
+
+    // 4. Read mode (paginated reflow).
+    {
+        let mut doc = Document::new();
+        doc.body = (0..80).map(|i| para_block(Paragraph::with_text(&format!("Read {i}"), big.clone()))).collect();
+        let opts = LayoutOptions { view: ViewMode::Read, web_width: 400.0, read_height: 500.0, ..Default::default() };
+        let mut cache = LayoutCache::new();
+        let initial = layout_incremental(&doc, &mut cache, &opts);
+        assert_layouts_equal(&initial, &layout(&doc, &mut LayoutCache::new(), &opts));
+
+        let b = initial.pages[2].first_block + 1;
+        if let Some(Block::Para(p)) = doc.body.get_mut(b).map(Arc::make_mut) {
+            p.text = "Edited in read mode".into();
+            p.runs = vec![lantern_word_doc::Run::plain(p.text.len())];
+            p.touch();
+        }
+        let after = layout_incremental(&doc, &mut cache, &opts);
+        assert_layouts_equal(&after, &layout(&doc, &mut LayoutCache::new(), &opts));
+    }
+}
