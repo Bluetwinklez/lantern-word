@@ -83,3 +83,25 @@ pub(super) type LayoutEntry = (
 /// The layouts last made, newest first. Two, so two windows on one document with different
 /// views ([`WindowView`]) each find theirs as they draw in turn.
 pub(super) type LayoutSlots = [Option<LayoutEntry>; 2];
+
+/// Cache key for a [`LayoutEntry`] (everything except the [`Arc<DocLayout>`]).
+pub(super) type LayoutKey = (
+    (u64, u64, u64),
+    f32,
+    f32,
+    ViewMode,
+    Option<u32>,
+    bool,
+    Option<lantern_word_layout::outline::OutlineView>,
+    (bool, lantern_word_layout::HideDeleted, bool),
+    NumeralMode,
+    Option<lantern_word_layout::TypingWord>,
+    (bool, bool),
+);
+
+/// An in-progress progressive layout for [`LayoutSlots`] slot 0.
+pub(super) struct ProgressiveState {
+    pub(super) key: LayoutKey,
+    pub(super) pass: lantern_word_layout::ProgressiveLayout,
+    pub(super) progress: lantern_word_layout::LayoutProgress,
+}

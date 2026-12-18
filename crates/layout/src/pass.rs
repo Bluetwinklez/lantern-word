@@ -900,6 +900,663 @@ fn balance_columns<'a>(ctx: &mut Ctx, pb: &mut PageBuilder<'a>, blocks: (usize, 
     thrown
 }
 
+/// Progress of a progressive layout pass.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LayoutProgress {
+    pub blocks_done: usize,
+    pub blocks_total: usize,
+    pub pages_done: usize,
+}
+
+/// Result of one progressive layout slice.
+pub enum LayoutSlice {
+    Partial { layout: DocLayout, progress: LayoutProgress },
+    Done(DocLayout),
+}
+
+struct SavedBuilder {
+    pages: Vec<Page>,
+    page_format: lantern_word_doc::section::NumFormat,
+    sect_idx: usize,
+    col: usize,
+    cols: Vec<(f32, f32)>,
+    y: f32,
+    top: f32,
+    page_top: f32,
+    bottom: f32,
+    number: u32,
+    web: bool,
+    notes: Vec<super::notes::NoteBox>,
+    carry: Vec<super::notes::NoteBox>,
+    orig_bottom: f32,
+    prev: Option<(String, bool, f32, bool, bool)>,
+    after_break_mark: bool,
+    joint: Option<super::boxes::Joint>,
+    next_starts_page: bool,
+    restart_at: Option<u32>,
+    excl: Vec<WrapArea>,
+    float_tables: Vec<super::Rect>,
+    line_no: u32,
+    page_items_start: usize,
+    block_marks: Vec<usize>,
+    page_valign: lantern_word_doc::section::PageVAlign,
+    seps: NoteSeps,
+    para_end: Option<(usize, usize, f32)>,
+    behind: Vec<usize>,
+    front: Vec<Vec<std::ops::Range<usize>>>,
+    max_y: f32,
+    content_bottom: f32,
+    balance: Option<(usize, f32)>,
+    relaxed: bool,
+    col_break_page: Option<usize>,
+    sect_beneath: bool,
+    beneath: bool,
+    foot_top: f32,
+    leading_floor: f32,
+    seeded: usize,
+    framed: Vec<super::Rect>,
+    settle: bool,
+    column_lines: Option<super::page::ColumnLines>,
+}
+
+impl SavedBuilder {
+    fn from_pb(pb: &mut PageBuilder<'_>) -> Self {
+        SavedBuilder {
+            pages: std::mem::take(&mut pb.pages),
+            page_format: pb.page_format,
+            sect_idx: pb.sect_idx,
+            col: pb.col,
+            cols: std::mem::take(&mut pb.cols),
+            y: pb.y,
+            top: pb.top,
+            page_top: pb.page_top,
+            bottom: pb.bottom,
+            number: pb.number,
+            web: pb.web,
+            notes: std::mem::take(&mut pb.notes),
+            carry: std::mem::take(&mut pb.carry),
+            orig_bottom: pb.orig_bottom,
+            prev: pb.prev.take(),
+            after_break_mark: pb.after_break_mark,
+            joint: pb.joint.take(),
+            next_starts_page: pb.next_starts_page,
+            restart_at: pb.restart_at,
+            excl: std::mem::take(&mut pb.excl),
+            float_tables: std::mem::take(&mut pb.float_tables),
+            line_no: pb.line_no,
+            page_items_start: pb.page_items_start,
+            block_marks: std::mem::take(&mut pb.block_marks),
+            page_valign: pb.page_valign,
+            seps: std::mem::take(&mut pb.seps),
+            para_end: pb.para_end,
+            behind: std::mem::take(&mut pb.behind),
+            front: std::mem::take(&mut pb.front),
+            max_y: pb.max_y,
+            content_bottom: pb.content_bottom,
+            balance: pb.balance,
+            relaxed: pb.relaxed,
+            col_break_page: pb.col_break_page,
+            sect_beneath: pb.sect_beneath,
+            beneath: pb.beneath,
+            foot_top: pb.foot_top,
+            leading_floor: pb.leading_floor,
+            seeded: pb.seeded,
+            framed: std::mem::take(&mut pb.framed),
+            settle: pb.settle,
+            column_lines: pb.column_lines.take(),
+        }
+    }
+
+    fn into_pb<'p>(self, sect: &'p SectionProps, early: &'p EarlyFloats) -> PageBuilder<'p> {
+        PageBuilder {
+            pages: self.pages,
+            sect,
+            page_format: self.page_format,
+            sect_idx: self.sect_idx,
+            col: self.col,
+            cols: self.cols,
+            y: self.y,
+            top: self.top,
+            page_top: self.page_top,
+            bottom: self.bottom,
+            number: self.number,
+            web: self.web,
+            notes: self.notes,
+            carry: self.carry,
+            orig_bottom: self.orig_bottom,
+            prev: self.prev,
+            after_break_mark: self.after_break_mark,
+            joint: self.joint,
+            next_starts_page: self.next_starts_page,
+            restart_at: self.restart_at,
+            excl: self.excl,
+            float_tables: self.float_tables,
+            line_no: self.line_no,
+            page_items_start: self.page_items_start,
+            block_marks: self.block_marks,
+            page_valign: self.page_valign,
+            seps: self.seps,
+            para_end: self.para_end,
+            behind: self.behind,
+            front: self.front,
+            max_y: self.max_y,
+            content_bottom: self.content_bottom,
+            balance: self.balance,
+            relaxed: self.relaxed,
+            col_break_page: self.col_break_page,
+            sect_beneath: self.sect_beneath,
+            beneath: self.beneath,
+            foot_top: self.foot_top,
+            leading_floor: self.leading_floor,
+            early,
+            seeded: self.seeded,
+            framed: self.framed,
+            settle: self.settle,
+            column_lines: self.column_lines,
+        }
+    }
+}
+
+struct SavedCtx {
+    counters: Counters,
+    fields: FieldCtx,
+    notes_hash: u64,
+    numbers: HashMap<u32, Arc<super::ParaLayout>>,
+    eq_count: u32,
+    boxes: lantern_word_doc::BoxBudget,
+    chains: textbox::Chains,
+    grid: para::Grid,
+    hide_deleted: super::HideDeleted,
+    uses_totals: bool,
+    track_totals: bool,
+    pct_base: Option<f32>,
+    quiet_marks: Vec<usize>,
+    joined: Option<super::ctx::Joining>,
+    stacked_marks: Vec<usize>,
+    mirror: bool,
+    table_keys: Vec<(para::CellText, u64)>,
+    pin: Option<super::ctx::Pin>,
+    footer_wraps: HashMap<(usize, u32, bool), Vec<WrapArea>>,
+    header_tables: HashMap<(usize, u32, bool), Vec<super::Rect>>,
+    fitted: HashMap<(u32, u32, (u32, u32, u32, u32, u64, lantern_word_doc::section::NumFormat)), Option<f32>>,
+    floats_above: HashMap<(usize, usize), Option<(usize, WrapArea)>>,
+    alphas: super::contour::Alphas,
+    header_repeats: usize,
+}
+
+impl SavedCtx {
+    fn from_ctx(ctx: &mut Ctx<'_>) -> Self {
+        SavedCtx {
+            counters: std::mem::take(&mut ctx.counters),
+            fields: std::mem::take(&mut ctx.fields),
+            notes_hash: ctx.notes_hash,
+            numbers: std::mem::take(&mut ctx.numbers),
+            eq_count: ctx.eq_count,
+            boxes: std::mem::take(&mut ctx.boxes),
+            chains: std::mem::take(&mut ctx.chains),
+            grid: std::mem::take(&mut ctx.grid),
+            hide_deleted: ctx.hide_deleted,
+            uses_totals: ctx.uses_totals,
+            track_totals: ctx.track_totals,
+            pct_base: ctx.pct_base,
+            quiet_marks: std::mem::take(&mut ctx.quiet_marks),
+            joined: ctx.joined.take(),
+            stacked_marks: std::mem::take(&mut ctx.stacked_marks),
+            mirror: ctx.mirror,
+            table_keys: std::mem::take(&mut ctx.table_keys),
+            pin: ctx.pin.take(),
+            footer_wraps: std::mem::take(&mut ctx.footer_wraps),
+            header_tables: std::mem::take(&mut ctx.header_tables),
+            fitted: std::mem::take(&mut ctx.fitted),
+            floats_above: std::mem::take(&mut ctx.floats_above),
+            alphas: std::mem::take(&mut ctx.alphas),
+            header_repeats: ctx.header_repeats,
+        }
+    }
+
+    fn into_ctx<'a>(self, doc: &'a Document, cache: &'a mut LayoutCache, opts: &'a LayoutOptions, hf: Arc<HfLinks<'a>>) -> Ctx<'a> {
+        Ctx {
+            doc,
+            numbering: lantern_word_doc::numbering::NumberingIndex::new(&doc.numbering),
+            cache,
+            opts,
+            counters: self.counters,
+            fields: self.fields,
+            notes_hash: self.notes_hash,
+            numbers: self.numbers,
+            eq_count: self.eq_count,
+            boxes: self.boxes,
+            chains: self.chains,
+            grid: self.grid,
+            hide_deleted: self.hide_deleted,
+            uses_totals: self.uses_totals,
+            track_totals: self.track_totals,
+            pct_base: self.pct_base,
+            quiet_marks: self.quiet_marks,
+            joined: self.joined,
+            stacked_marks: self.stacked_marks,
+            mirror: self.mirror,
+            table_keys: self.table_keys,
+            pin: self.pin,
+            footer_wraps: self.footer_wraps,
+            header_tables: self.header_tables,
+            fitted: self.fitted,
+            floats_above: self.floats_above,
+            hf,
+            alphas: self.alphas,
+            header_repeats: self.header_repeats,
+        }
+    }
+}
+
+struct SavedSnap {
+    pb: SavedBuilder,
+    pages: usize,
+    items: usize,
+    behind: usize,
+    counters: Counters,
+    eq_count: u32,
+    page_field: u32,
+    boxes: usize,
+    header_repeats: usize,
+}
+
+impl SavedSnap {
+    fn from_snap(mut s: Snap<'_>) -> Self {
+        SavedSnap {
+            pb: SavedBuilder::from_pb(&mut s.pb),
+            pages: s.pages,
+            items: s.items,
+            behind: s.behind,
+            counters: s.counters,
+            eq_count: s.eq_count,
+            page_field: s.page_field,
+            boxes: s.boxes,
+            header_repeats: s.header_repeats,
+        }
+    }
+
+    fn into_snap<'a>(self, sect: &'a SectionProps, early: &'a EarlyFloats) -> Snap<'a> {
+        Snap {
+            pb: self.pb.into_pb(sect, early),
+            pages: self.pages,
+            items: self.items,
+            behind: self.behind,
+            counters: self.counters,
+            eq_count: self.eq_count,
+            page_field: self.page_field,
+            boxes: self.boxes,
+            header_repeats: self.header_repeats,
+        }
+    }
+}
+
+struct PassState {
+    mode: Mode,
+    outline: Option<OutlinePass>,
+    first_sect: SectionProps,
+    web_sect: Option<SectionProps>,
+    turned: Vec<Option<SectionProps>>,
+    endnotes: VecDeque<(u32, usize)>,
+    boxes_discarded: usize,
+    block: usize,
+    si: usize,
+    section_started: bool,
+    section_last: usize,
+    section_balance: bool,
+    section_body_top: f32,
+    section_from: Option<(usize, SavedSnap)>,
+    prev_turn: TextDirection,
+    builder: SavedBuilder,
+    ctx: SavedCtx,
+}
+
+/// Resumable multi-pass document layout.
+pub struct ProgressiveLayout {
+    t0: f64,
+    opts: LayoutOptions,
+    per_page: bool,
+    note_pages: HashMap<u32, usize>,
+    note_passes: usize,
+    totals: Totals,
+    passes: usize,
+    early: EarlyFloats,
+    rewraps: usize,
+    page_refs: bool,
+    marks: Option<Arc<BookmarkPages>>,
+    mark_passes: usize,
+    chain_even: Arc<std::collections::BTreeSet<u32>>,
+    chain_passes: usize,
+    active: Option<PassState>,
+    blocks_done: usize,
+    blocks_total: usize,
+    pages_done: usize,
+}
+
+impl ProgressiveLayout {
+    /// Start a progressive layout for `doc` with `opts`.
+    pub fn start(doc: &Document, opts: LayoutOptions) -> Self {
+        let t0 = now_ms();
+        let per_page = opts.view == ViewMode::Print
+            && doc.sections().iter().any(|(_, s)| doc.note_options(s, false).num_restart == lantern_word_doc::section::NoteRestart::EachPage);
+        let totals = Totals::first_guess(doc.sections().len());
+        let page_refs = opts.output_page_refs && super::headers::flow_refers_to_pages(doc);
+        ProgressiveLayout {
+            t0,
+            opts,
+            per_page,
+            note_pages: HashMap::new(),
+            note_passes: 1,
+            totals,
+            passes: 0,
+            early: EarlyFloats::new(),
+            rewraps: 0,
+            page_refs,
+            marks: None,
+            mark_passes: 0,
+            chain_even: Arc::new(std::collections::BTreeSet::new()),
+            chain_passes: 0,
+            active: None,
+            blocks_done: 0,
+            blocks_total: doc.body.len(),
+            pages_done: 0,
+        }
+    }
+
+    pub fn progress(&self) -> LayoutProgress {
+        LayoutProgress { blocks_done: self.blocks_done, blocks_total: self.blocks_total, pages_done: self.pages_done }
+    }
+
+    pub fn opts(&self) -> &LayoutOptions {
+        &self.opts
+    }
+
+    /// Finish the remaining layout synchronously.
+    pub fn finish(mut self, doc: &Document, cache: &mut LayoutCache) -> DocLayout {
+        loop {
+            match self.step(doc, cache, usize::MAX, f64::INFINITY) {
+                LayoutSlice::Done(lay) => return lay,
+                LayoutSlice::Partial { .. } => {}
+            }
+        }
+    }
+
+    /// Advance the layout by at least `min_pages` (when starting) and up to `budget_ms` milliseconds.
+    pub fn step(&mut self, doc: &Document, cache: &mut LayoutCache, min_pages: usize, budget_ms: f64) -> LayoutSlice {
+        #[cfg(test)]
+        crate::test_fonts();
+        let slice_start = now_ms();
+        let may_repeat = self.passes < super::MAX_TOTAL_PASSES;
+        let may_rewrap = self.rewraps < super::MAX_REWRAP_PASSES;
+        loop {
+            let mut state = match self.active.take() {
+                Some(s) => s,
+                None => init_pass_state(doc, cache, &self.opts, (&self.note_pages, self.marks.as_ref(), &self.chain_even), &self.totals, may_rewrap),
+            };
+            let hf = Arc::new(HfLinks::new(doc.sections()));
+            let mut ctx = state.ctx.into_ctx(doc, cache, &self.opts, Arc::clone(&hf));
+            let sections = &hf.sections;
+            let sect_ref_owned = state.web_sect.clone().unwrap_or_else(|| state.first_sect.clone());
+            let current_sect = |si: usize| -> &SectionProps {
+                match state.turned.get(si) {
+                    Some(Some(t)) => t,
+                    _ if state.mode.reflow => &sect_ref_owned,
+                    _ => sections.get(si).map_or(&sect_ref_owned, |(_, s)| *s),
+                }
+            };
+            let pb_sect: &SectionProps = if state.section_started { current_sect(state.si) } else { &sect_ref_owned };
+            let mut pb = state.builder.into_pb(pb_sect, &self.early);
+
+            while state.si < sections.len() {
+                let si = state.si;
+                let (end, raw_sect) = sections[si];
+                let page_format = raw_sect.page_num_format;
+                let turn = if state.mode.reflow { TextDirection::Horizontal } else { raw_sect.text_direction };
+                let sect: &SectionProps = match state.turned.get(si) {
+                    Some(Some(t)) => t,
+                    _ if state.mode.reflow => &sect_ref_owned,
+                    _ => raw_sect,
+                };
+                if !state.section_started {
+                    let start = if si == 0 { SectionStart::NextPage } else { sect.start };
+                    if !state.mode.web && !pb.pages.is_empty() && (start != SectionStart::Continuous || turn != state.prev_turn) {
+                        pb.finish_page();
+                    }
+                    begin_section_state(&mut ctx, &mut pb, (si, sect, page_format), &self.totals, state.mode.web);
+                    let tops = section_tops(&mut ctx, &hf, (si, sect), state.mode.reflow || turn.is_turned());
+                    ctx.fields.page_format = page_format;
+                    apply_section_grid(&mut ctx, &mut pb, sect);
+                    let sec = Sec { si, sect, page_format, start, tops };
+                    if state.mode.web && si > 0 {
+                        // one long page
+                    } else if pb.pages.is_empty() || start != SectionStart::Continuous || turn != state.prev_turn {
+                        start_section_page(&mut ctx, &mut pb, &hf, &sec, (state.mode, state.block), &self.totals);
+                    } else {
+                        continue_page(&mut pb, sect, state.block);
+                    }
+                    state.prev_turn = turn;
+                    pb.foot_top = sec.tops.foot;
+                    state.section_last = end.min(doc.body.len().saturating_sub(1));
+                    state.section_balance = prepare_section_end(&mut pb, sections, (si, state.mode.web));
+                    state.section_body_top = sec.tops.body;
+                    state.section_from = state.section_balance.then(|| (state.block, SavedSnap::from_snap(Snap::take(&mut pb, &ctx))));
+                    state.section_started = true;
+                }
+
+                let mut from = state.section_from.take().map(|(b, s)| (b, s.into_snap(sect, &self.early)));
+                while state.block <= state.section_last && ctx.doc.body.get(state.block).is_some() {
+                    let before = state.section_balance.then(|| (pb.pages.len(), Snap::take(&mut pb, &ctx)));
+                    pb.mark_block();
+                    place_block(&mut ctx, &mut pb, &state.outline, state.block, state.section_body_top);
+                    if let Some((pages, snap)) = before
+                        && pb.pages.len() != pages
+                    {
+                        from = Some((state.block, snap));
+                    }
+                    state.block += 1;
+
+                    let ready_pages = ready_page_count(&pb, state.mode.web, state.section_balance, from.as_ref().map(|(_, s)| s.pages));
+                    if ready_pages >= min_pages && budget_ms.is_finite() && now_ms() - slice_start >= budget_ms {
+                        state.section_from = from.map(|(b, s)| (b, SavedSnap::from_snap(s)));
+                        let preview = build_partial_layout(&mut ctx, &pb, sections, &self.totals, state.mode, ready_pages, state.boxes_discarded, self.t0);
+                        self.blocks_done = state.block;
+                        self.blocks_total = doc.body.len();
+                        self.pages_done = preview.pages.len();
+                        state.builder = SavedBuilder::from_pb(&mut pb);
+                        state.ctx = SavedCtx::from_ctx(&mut ctx);
+                        self.active = Some(state);
+                        return LayoutSlice::Partial { layout: preview, progress: self.progress() };
+                    }
+                }
+                let discarded = from.map_or(0, |(first, snap)| balance_columns(&mut ctx, &mut pb, (first, state.block), &snap, state.section_body_top));
+                state.boxes_discarded += discarded;
+                section_endnotes(&mut ctx, &mut pb, &mut state.endnotes, (sect, si, state.block));
+                state.section_started = false;
+                state.si += 1;
+            }
+
+            if pb.pages.is_empty() {
+                pb.new_page(0, sect_ref_owned.margin_top.abs());
+            }
+            let rest: Vec<u32> = state.endnotes.into_iter().map(|(id, _)| id).collect();
+            place_endnotes(&mut ctx, &mut pb, rest, state.block);
+            let mut pages = finish_pages(pb, doc, sections, state.mode.web);
+            if state.mode.web {
+                fit_web_page(&mut pages);
+            }
+            ctx.grid = para::Grid::default();
+            if !state.mode.reflow
+                && may_rewrap
+                && let Some(found) = uncovered_floats(&mut ctx, &self.early)
+            {
+                super::merge_early(&mut self.early, found);
+                self.rewraps += 1;
+                continue;
+            }
+            if !state.mode.reflow
+                && let Some(found) = fill_headers_footers(&mut ctx, &mut pages, sections, (&self.totals, may_repeat))
+            {
+                self.totals = found;
+                self.passes += 1;
+                continue;
+            }
+            evict_unused(ctx.cache);
+            let mut lay = DocLayout { index: index_lines(&pages), pages, ms: 0.0, text_boxes: 0 };
+            if self.opts.comment_balloons && !state.mode.web {
+                balloons::add(&mut ctx, &mut lay);
+            }
+            lay.text_boxes = ctx.boxes.total().saturating_sub(state.boxes_discarded);
+
+            if self.per_page && self.note_passes < super::MAX_NOTE_PASSES {
+                let placed = super::footnote_pages(doc, &lay.pages);
+                if placed != self.note_pages {
+                    self.note_pages = placed;
+                    self.note_passes += 1;
+                    continue;
+                }
+            }
+            if self.page_refs && self.mark_passes < super::MAX_PAGE_REF_PASSES {
+                let found = super::headers::bookmark_pages(doc, &lay.pages, &doc.sections());
+                if self.marks.as_deref() != Some(&found) {
+                    self.marks = Some(Arc::new(found));
+                    self.mark_passes += 1;
+                    self.passes = 0;
+                    self.note_passes = 1;
+                    continue;
+                }
+            }
+            if self.chain_passes < textbox::MAX_CHAIN_PASSES {
+                let even = textbox::chain_pages(doc, &lay.pages);
+                if even != *self.chain_even {
+                    self.chain_even = Arc::new(even);
+                    self.chain_passes += 1;
+                    self.passes = 0;
+                    self.note_passes = 1;
+                    continue;
+                }
+            }
+            lay.ms = now_ms() - self.t0;
+            self.blocks_done = doc.body.len();
+            self.blocks_total = doc.body.len();
+            self.pages_done = lay.pages.len();
+            return LayoutSlice::Done(lay);
+        }
+    }
+}
+
+fn init_pass_state(
+    doc: &Document,
+    cache: &mut LayoutCache,
+    opts: &LayoutOptions,
+    (note_pages, marks, chain_even): (&HashMap<u32, usize>, Option<&Arc<BookmarkPages>>, &Arc<std::collections::BTreeSet<u32>>),
+    totals: &Totals,
+    may_rewrap: bool,
+) -> PassState {
+    reset_cache(doc, cache, opts);
+    let mut ctx = new_ctx(doc, cache, opts, (note_pages, marks, totals));
+    ctx.chains = textbox::Chains::with_even(Arc::clone(chain_even));
+    let hf = Arc::clone(&ctx.hf);
+    let sections = &hf.sections;
+    let mode = Mode::of(opts.view);
+    ctx.mirror = doc.settings.mirror_margins && !mode.reflow;
+    (ctx.stacked_marks, ctx.quiet_marks) = section_marks(doc, opts, sections);
+    let outline = (opts.view == ViewMode::Outline).then(|| OutlinePass::new(doc, opts.outline.clone().unwrap_or_default()));
+    let default_sect = SectionProps::default();
+    let first_sect = sections.first().map_or(&default_sect, |(_, s)| *s).clone();
+    let web_sect = mode.reflow.then(|| reflow_sect(&first_sect, opts));
+    let sect_ref = web_sect.as_ref().unwrap_or(&first_sect);
+    let early_empty = EarlyFloats::new();
+    let mut pb = new_page_builder(sect_ref, first_sect.page_num_format, &early_empty, mode.web, !may_rewrap && !mode.reflow);
+    let endnotes = endnote_queue(&ctx);
+    let turned = turned_sections(&mut ctx, sections, mode.web);
+    let builder = SavedBuilder::from_pb(&mut pb);
+    let saved_ctx = SavedCtx::from_ctx(&mut ctx);
+    PassState {
+        mode,
+        outline,
+        first_sect,
+        web_sect,
+        turned,
+        endnotes,
+        boxes_discarded: 0,
+        block: 0,
+        si: 0,
+        section_started: false,
+        section_last: 0,
+        section_balance: false,
+        section_body_top: 0.0,
+        section_from: None,
+        prev_turn: TextDirection::Horizontal,
+        builder,
+        ctx: saved_ctx,
+    }
+}
+
+fn ready_page_count(pb: &PageBuilder<'_>, web: bool, balance: bool, snap_pages: Option<usize>) -> usize {
+    if web {
+        return pb.pages.len();
+    }
+    let finished = pb.pages.len().saturating_sub(1);
+    if balance {
+        finished.min(snap_pages.map_or(finished, |p| p.saturating_sub(1)))
+    } else {
+        finished
+    }
+}
+
+fn build_partial_layout(
+    ctx: &mut Ctx<'_>,
+    pb: &PageBuilder<'_>,
+    sections: &[(usize, &SectionProps)],
+    totals: &Totals,
+    mode: Mode,
+    ready_pages: usize,
+    boxes_discarded: usize,
+    t0: f64,
+) -> DocLayout {
+    let mut pages = pb.pages[..ready_pages].to_vec();
+    for ((pg, ranges), behind) in pages.iter_mut().zip(&pb.front[..ready_pages]).zip(&pb.behind[..ready_pages]) {
+        if ranges.is_empty() {
+            continue;
+        }
+        let mut raised = vec![false; pg.items.len()];
+        for r in ranges {
+            let (start, end) = (r.start.saturating_add(*behind), r.end.saturating_add(*behind));
+            raised.get_mut(start..end.min(pg.items.len())).into_iter().flatten().for_each(|f| *f = true);
+        }
+        let (top, under): (Vec<_>, Vec<_>) = std::mem::take(&mut pg.items).into_iter().zip(raised).enumerate().partition(|(_, (_, up))| *up);
+        (pg.reading, pg.items) = under.into_iter().chain(top).map(|(at, (it, _))| (at, it)).unzip();
+    }
+    if !mode.web {
+        for p in &mut pages {
+            if let Some((_, s)) = sections.get(p.section) {
+                vertical::turn_page(p, s.text_direction, s);
+            }
+        }
+    } else {
+        fit_web_page(&mut pages);
+    }
+    if !mode.reflow {
+        let saved_fields = ctx.fields.clone();
+        let saved_track = ctx.track_totals;
+        let saved_grid = std::mem::take(&mut ctx.grid);
+        ctx.track_totals = false;
+        headers_footers(ctx, &mut pages, sections, totals);
+        if ctx.doc.settings.mirror_margins {
+            mirror_even_pages(&mut pages, sections);
+        }
+        ctx.fields = saved_fields;
+        ctx.track_totals = saved_track;
+        ctx.grid = saved_grid;
+    }
+    let mut lay = DocLayout { index: index_lines(&pages), pages, ms: now_ms() - t0, text_boxes: 0 };
+    if ctx.opts.comment_balloons && !mode.web {
+        balloons::add(ctx, &mut lay);
+    }
+    lay.text_boxes = ctx.boxes.total().saturating_sub(boxes_discarded);
+    lay
+}
+
 /// Milliseconds since an arbitrary epoch (monotonic on native; the browser's clock on the web).
 pub fn now_ms() -> f64 {
     #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]

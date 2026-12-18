@@ -77,7 +77,7 @@ fn item(ui: &mut Ui, text: String, tip: Option<String>) -> ButtonOutput {
 
 /// The page in view (#3880), as the scrollbar's tip names it.
 fn page_in_view(app: &mut WordApp) -> (usize, usize) {
-    let l = app.session.layout();
+    let l = app.session.display_layout();
     let last = l.pages.len().saturating_sub(1);
     let page = if let Some(p) = app.canvas.viewed_page {
         p.min(last) + 1
@@ -192,7 +192,7 @@ fn language(app: &mut WordApp, ui: &mut Ui) {
 /// Fonts the document uses that aren't installed: they're drawn in other fonts, so the text can wrap and
 /// paginate unlike where the document was made.
 fn missing_fonts(app: &mut WordApp, ui: &mut Ui) {
-    let layout = app.session.layout();
+    let layout = app.session.display_layout();
     let missing = app.cached_missing_fonts(&layout).0;
     let count = missing.iter().filter(|f| !f.metric_compatible).count();
     if count == 0 {

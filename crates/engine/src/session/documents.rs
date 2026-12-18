@@ -74,6 +74,7 @@ pub struct DocState {
     pub(super) ime_body_epoch: u64,
     pub(super) cache: LayoutCache,
     pub(super) layout: LayoutSlots,
+    pub(super) progressive: Option<super::snapshot_types::ProgressiveState>,
     pub(super) typing: Option<TypedWord>,
     pub(super) originals: std::collections::HashMap<String, String>,
     pub(super) md_source: Option<crate::cmd::md_source::MdSource>,
@@ -133,6 +134,7 @@ impl DocState {
             ime_body_epoch: 0,
             cache: LayoutCache::new(),
             layout: Default::default(),
+            progressive: None,
             typing: None,
             originals: Default::default(),
             md_source: None,
@@ -381,6 +383,7 @@ impl Session {
             ime_body_epoch,
             cache,
             layout,
+            progressive,
             typing,
             originals,
             md_source,
@@ -433,6 +436,7 @@ impl Session {
         swap(&mut self.ime_body_epoch, ime_body_epoch);
         swap(&mut self.cache, cache);
         swap(&mut self.layout, layout);
+        swap(&mut self.progressive, progressive);
         swap(&mut self.typing, typing);
         swap(&mut self.originals, originals);
         swap(&mut self.md_source, md_source);

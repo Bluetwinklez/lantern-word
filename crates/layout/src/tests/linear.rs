@@ -521,3 +521,80 @@ fn text_after_a_decimal_tab_is_looked_at_once() {
     assert!((end.x - start.x - 200.0).abs() < 1.0, "the text ends at the stop: {} from {}", end.x, start.x);
     assert_layout_linear("decimal tab", 2000, |n| after_decimal_tab(&format!("1{}", "\u{AD}".repeat(n))), &opts);
 }
+
+#[test]
+fn partial_pass_equals_full_pass_prefix() {
+    let mut doc = Document::from_text("head");
+    let huge = CharProps { size: Some(120.0), ..Default::default() };
+    doc.body = (0..120)
+        .map(|i| lantern_word_doc::para_block(Paragraph::with_text(&format!("Paragraph {i} with enough text to wrap across lines."), huge.clone())))
+        .collect();
+    let header_id = doc.add_part(
+        lantern_word_doc::PartKind::Header,
+        vec![lantern_word_doc::para_block(Paragraph::with_text("Header", CharProps::default()))],
+    );
+    doc.last_section.headers.default = Some(header_id);
+    let opts = LayoutOptions::default();
+    let full = lay(&doc, &opts);
+    assert!(full.pages.len() >= 10, "expected at least 10 pages, got {}", full.pages.len());
+
+    let mut cache = LayoutCache::new();
+    let mut prog = crate::ProgressiveLayout::start(&doc, opts);
+    let partial = match prog.step(&doc, &mut cache, 3, 0.0) {
+        crate::LayoutSlice::Partial { layout, progress } => {
+            assert!(progress.blocks_done < progress.blocks_total);
+            assert!(layout.pages.len() >= 3);
+            layout
+        }
+        crate::LayoutSlice::Done(_) => {
+            assert!(false, "expected partial slice before full document");
+            return;
+        }
+    };
+    assert!(partial.pages.len() < full.pages.len());
+    for (i, (p, f)) in partial.pages.iter().zip(full.pages.iter()).enumerate() {
+        assert_eq!(p.number, f.number, "page {i} number");
+        assert_eq!(p.section, f.section, "page {i} section");
+        assert_eq!(p.first_block, f.first_block, "page {i} first_block");
+        assert_eq!(p.reading, f.reading, "page {i} reading");
+        assert_eq!(p.items.len(), f.items.len(), "page {i} items len");
+        assert_eq!(p.header.len(), f.header.len(), "page {i} header len");
+        assert_eq!(p.footer.len(), f.footer.len(), "page {i} footer len");
+        assert_eq!(format!("{:?}", p.items), format!("{:?}", f.items), "page {i} items");
+    }
+
+    let finished = prog.finish(&doc, &mut cache);
+    assert_eq!(finished.pages.len(), full.pages.len());
+    for (i, (p, f)) in finished.pages.iter().zip(full.pages.iter()).enumerate() {
+        assert_eq!(format!("{:?}", p.items), format!("{:?}", f.items), "finished page {i} items");
+    }
+}
+
+#[test]
+fn progressive_layout_20k_paragraphs_benchmark() {
+    let mut doc = Document::from_text("");
+    doc.body = (0..20_000)
+        .map(|i| lantern_word_doc::para_block(Paragraph::with_text(&format!("Paragraph {i} in a large document."), CharProps::default())))
+        .collect();
+    let opts = LayoutOptions::default();
+
+    let mut cache = LayoutCache::new();
+    let mut prog = crate::ProgressiveLayout::start(&doc, opts.clone());
+    let first = prog.step(&doc, &mut cache, 2, 0.0);
+    let (first_pages, first_blocks, first_ms) = match first {
+        crate::LayoutSlice::Partial { layout, progress } => (layout.pages.len(), progress.blocks_done, layout.ms),
+        crate::LayoutSlice::Done(layout) => (layout.pages.len(), doc.body.len(), layout.ms),
+    };
+    assert!(first_pages >= 2, "first slice must lay out visible pages: {first_pages}");
+    assert!(first_blocks < 2_000, "first slice must only lay out a small prefix of 20k paragraphs: {first_blocks}");
+
+    let finished = prog.finish(&doc, &mut cache);
+    let full = lay(&doc, &opts);
+    eprintln!(
+        "20k-paragraph progressive benchmark: first_slice={first_ms:.1} ms ({first_pages} pages, {first_blocks} blocks), progressive_total={:.1} ms, cold_full={:.1} ms ({} pages)",
+        finished.ms,
+        full.ms,
+        full.pages.len()
+    );
+    assert_eq!(finished.pages.len(), full.pages.len());
+}

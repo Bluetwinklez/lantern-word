@@ -460,8 +460,22 @@ impl WordApp {
         self.clear_stale_change_picture();
         let _ = self.poll_file_dialog();
         self.autosave_tick(monotonic_ms());
+        if !self.ui.backstage {
+            self.step_progressive_layout(ctx);
+        }
         if self.autosaves() && self.session.dirty {
             ctx.request_repaint_after(std::time::Duration::from_millis(1000));
+        }
+    }
+
+    pub(crate) fn step_progressive_layout(&mut self, ctx: &egui::Context) {
+        if !self.has_document() || self.session.md_source.is_some() {
+            return;
+        }
+        let min_pages = self.canvas.viewed_page.unwrap_or(self.session.page_hint).saturating_add(2).max(2);
+        let (_, progress) = self.session.layout_slice(min_pages, 10.0);
+        if progress.is_some() {
+            ctx.request_repaint();
         }
     }
 

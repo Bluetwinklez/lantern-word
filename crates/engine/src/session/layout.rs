@@ -3,7 +3,7 @@ use lantern_word_layout::HideDeleted;
 
 use super::doc_state::{Selection, TypedWord, typed_range};
 use super::locale::SYSTEM_LOCALE;
-use super::snapshot_types::LayoutEntry;
+use super::snapshot_types::{LayoutEntry, LayoutKey, ProgressiveState};
 use super::view::DRAFT_WIDTH;
 use super::{Arc, DocLayout, Document, LayoutCache, LayoutOptions, Session, StoryRef, Value, ViewMode};
 
@@ -145,8 +145,7 @@ impl Session {
         let height = if self.view.read_mode { self.view.read_height } else { 0.0 };
         LayoutOptions { view: mode, web_width: width, read_height: height, ..LayoutOptions::default() }
     }
-    /// [`Session::layout`] with `typing` as the word being typed.
-    fn layout_with(&mut self, typing: Option<lantern_word_layout::TypingWord>) -> Arc<DocLayout> {
+    fn layout_key_and_opts(&self, typing: Option<lantern_word_layout::TypingWord>) -> (LayoutKey, LayoutOptions) {
         let LayoutOptions { view: mode, web_width: width, read_height: height, .. } = self.view_layout_options();
         let spacing = if self.view.read_mode { self.view.read_line_spacing.map(f32::to_bits) } else { None };
         // Deletions in balloons depend on the view (the Comments pane, Read Mode, side by side), so
@@ -158,30 +157,8 @@ impl Session {
         // A dictionary or Language pack installed, removed or edited (in this document's window or
         // any other) proofs it again, open or parked.
         let rev = (self.rev, lantern_word_proof::dictionary_generation(), lantern_word_fonts::FontDb::global_background_generation());
-        let (proofing, numeral) = (self.view.proofing, self.view.numeral);
-        let fits = |e: &Option<LayoutEntry>| {
-            e.as_ref().is_some_and(|(r, w, h, m, sp, _, pf, o, hd, n, t, sh)| {
-                *r == rev
-                    && (*w == width || mode == ViewMode::Print)
-                    && *h == height
-                    && *m == mode
-                    && *sp == spacing
-                    && *pf == proofing
-                    && *n == numeral
-                    && *hd == deleted
-                    && *o == outline
-                    && *t == typing
-                    && *sh == shown
-            })
-        };
-        if !fits(&self.layout[0]) && fits(&self.layout[1]) {
-            self.layout.swap(0, 1);
-        }
-        if fits(&self.layout[0])
-            && let Some(e) = &self.layout[0]
-        {
-            return e.5.clone();
-        }
+        let key: LayoutKey =
+            (rev, width, height, mode, spacing, self.view.proofing, outline.clone(), deleted, self.view.numeral, typing, shown);
         let (fn_name, fn_path) = self.resolved_filenames();
         let (filename, filepath): (Option<Arc<str>>, Option<Arc<str>>) = (Some(Arc::from(fn_name.as_str())), Some(Arc::from(fn_path.as_str())));
         let opts = LayoutOptions {
@@ -194,24 +171,145 @@ impl Session {
             numeral: self.view.numeral.resolve(SYSTEM_LOCALE.get().map(String::as_str)),
             comment_balloons: false,
             field_codes: shown.1,
-            outline: outline.clone(),
+            outline,
             proof: lantern_word_layout::ProofOptions { grammar: self.prefs.mark_grammar, spelling: self.prefs.spelling() },
             typing_word: typing,
-            filename: filename.clone(),
-            filepath: filepath.clone(),
+            filename,
+            filepath,
             // The editor shows a body page reference as stored until fields are updated.
             output_page_refs: false,
             bookmark_error: None,
             ..revisions
         };
-        let l = Arc::new(lantern_word_layout::layout(&self.doc, &mut self.cache, &opts));
+        (key, opts)
+    }
+
+    fn key_matches(e: &Option<LayoutEntry>, key: &LayoutKey) -> bool {
+        e.as_ref().is_some_and(|(r, w, h, m, sp, _, pf, o, hd, n, t, sh)| {
+            *r == key.0
+                && (*w == key.1 || key.3 == ViewMode::Print)
+                && *h == key.2
+                && *m == key.3
+                && *sp == key.4
+                && *pf == key.5
+                && *o == key.6
+                && *hd == key.7
+                && *n == key.8
+                && *t == key.9
+                && *sh == key.10
+        })
+    }
+
+    fn prog_matches(p: &ProgressiveState, key: &LayoutKey) -> bool {
+        p.key.0 == key.0
+            && (p.key.1 == key.1 || key.3 == ViewMode::Print)
+            && p.key.2 == key.2
+            && p.key.3 == key.3
+            && p.key.4 == key.4
+            && p.key.5 == key.5
+            && p.key.6 == key.6
+            && p.key.7 == key.7
+            && p.key.8 == key.8
+            && p.key.9 == key.9
+            && p.key.10 == key.10
+    }
+
+    fn store_layout(&mut self, key: LayoutKey, l: Arc<DocLayout>) {
+        if Self::key_matches(&self.layout[0], &key) {
+            self.layout[0] =
+                Some((key.0, key.1, key.2, key.3, key.4, l, key.5, key.6, key.7, key.8, key.9, key.10));
+            return;
+        }
         let [newest, _] = std::mem::take(&mut self.layout);
         // Only preserve the alternate layout slot for the current document revision (e.g. Print vs
         // Web/Draft toggling); a superseded revision can never hit `fits()` again and would keep an
         // obsolete DocLayout live in memory.
-        let prev = newest.filter(|e| e.0 == rev);
+        let prev = newest.filter(|e| e.0 == key.0);
         self.layout =
-            [Some((rev, width, height, mode, spacing, l.clone(), self.view.proofing, outline, deleted, self.view.numeral, typing, shown)), prev];
+            [Some((key.0, key.1, key.2, key.3, key.4, l, key.5, key.6, key.7, key.8, key.9, key.10)), prev];
+    }
+
+    /// The current layout for display: returns a matching partial progressive layout if one is
+    /// still slicing, otherwise starts a slice for the visible pages.
+    pub fn display_layout(&mut self) -> Arc<DocLayout> {
+        let typing = self.typing_word();
+        let (key, _) = self.layout_key_and_opts(typing);
+        if Self::key_matches(&self.layout[0], &key)
+            && let Some(e) = &self.layout[0]
+        {
+            return e.5.clone();
+        }
+        let min_pages = self.page_hint.saturating_add(2).max(2);
+        self.layout_slice(min_pages, 12.0).0
+    }
+
+    /// Start or advance progressive layout for up to `budget_ms` milliseconds (and at least
+    /// `min_pages` pages on the first slice).
+    pub fn layout_slice(&mut self, min_pages: usize, budget_ms: f64) -> (Arc<DocLayout>, Option<lantern_word_layout::LayoutProgress>) {
+        let typing = self.typing_word();
+        let (key, opts) = self.layout_key_and_opts(typing);
+        if self.progressive.as_ref().is_none_or(|p| !Self::prog_matches(p, &key)) {
+            if !Self::key_matches(&self.layout[0], &key) && Self::key_matches(&self.layout[1], &key) {
+                self.layout.swap(0, 1);
+            }
+            if Self::key_matches(&self.layout[0], &key)
+                && let Some(e) = &self.layout[0]
+            {
+                self.progressive = None;
+                return (e.5.clone(), None);
+            }
+        }
+        let mut prog = match self.progressive.take() {
+            Some(p) if Self::prog_matches(&p, &key) => p,
+            _ => ProgressiveState {
+                key: key.clone(),
+                pass: lantern_word_layout::ProgressiveLayout::start(&self.doc, opts),
+                progress: lantern_word_layout::LayoutProgress { blocks_done: 0, blocks_total: self.doc.body.len(), pages_done: 0 },
+            },
+        };
+        match prog.pass.step(&self.doc, &mut self.cache, min_pages, budget_ms) {
+            lantern_word_layout::LayoutSlice::Done(lay) => {
+                let l = Arc::new(lay);
+                self.store_layout(key, l.clone());
+                (l, None)
+            }
+            lantern_word_layout::LayoutSlice::Partial { layout, progress } => {
+                let l = Arc::new(layout);
+                prog.progress = progress;
+                self.store_layout(key, l.clone());
+                self.progressive = Some(prog);
+                (l, Some(progress))
+            }
+        }
+    }
+
+    /// Progress of the active progressive layout, if any matches the current revision.
+    pub fn layout_progress(&self) -> Option<lantern_word_layout::LayoutProgress> {
+        self.progressive.as_ref().filter(|p| p.key.0 .0 == self.rev).map(|p| p.progress)
+    }
+
+    /// [`Session::layout`] with `typing` as the word being typed.
+    fn layout_with(&mut self, typing: Option<lantern_word_layout::TypingWord>) -> Arc<DocLayout> {
+        let (key, opts) = self.layout_key_and_opts(typing);
+        if self.progressive.as_ref().is_some_and(|p| Self::prog_matches(p, &key))
+            && let Some(prog) = self.progressive.take()
+        {
+            let l = Arc::new(prog.pass.finish(&self.doc, &mut self.cache));
+            self.store_layout(key, l.clone());
+            return l;
+        }
+        if !Self::key_matches(&self.layout[0], &key) && Self::key_matches(&self.layout[1], &key) {
+            self.layout.swap(0, 1);
+        }
+        if Self::key_matches(&self.layout[0], &key)
+            && let Some(e) = &self.layout[0]
+        {
+            self.progressive = None;
+            return e.5.clone();
+        }
+        self.progressive = None;
+        let l = Arc::new(lantern_word_layout::layout(&self.doc, &mut self.cache, &opts));
+        self.store_layout(key, l.clone());
         l
     }
 
@@ -396,6 +494,7 @@ impl Session {
     /// Invalidate the cached layout (fonts changed etc.).
     pub fn relayout(&mut self) {
         self.layout = Default::default();
+        self.progressive = None;
         self.output_cache = Default::default();
         self.cache.clear();
     }
@@ -481,5 +580,26 @@ mod tests {
         let _ = session.print_pdf(&serde_json::json!({})).expect("print_pdf");
         let _ = session.print_job_pdf(&serde_json::json!({})).expect("print_job_pdf");
         assert_eq!(session.output_full_layout_count(), 1, "print PDF rendering must reuse cached layout");
+    }
+
+    #[test]
+    fn progressive_session_slice_yields_partial_then_completes() {
+        let _dict_guard = crate::custom_dict::dict_test_lock();
+        let mut doc = Document::new();
+        let huge = lantern_word_doc::CharProps { size: Some(120.0), ..Default::default() };
+        doc.body = (0..120)
+            .map(|i| lantern_word_doc::para_block(lantern_word_doc::Paragraph::with_text(&format!("Line {i} content"), huge.clone())))
+            .collect();
+        let mut session = Session::new(doc);
+
+        let (partial, prog) = session.layout_slice(2, 0.0);
+        assert!(prog.is_some(), "expected progressive layout to yield after visible pages");
+        assert!(partial.pages.len() >= 2);
+        assert!(session.layout_progress().is_some());
+        assert_eq!(session.display_layout().pages.len(), partial.pages.len());
+
+        let full = session.layout();
+        assert!(session.layout_progress().is_none());
+        assert!(full.pages.len() > partial.pages.len());
     }
 }

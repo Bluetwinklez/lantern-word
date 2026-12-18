@@ -616,7 +616,7 @@ fn selection_page_rects(app: &mut WordApp, layout: &DocLayout) -> Vec<(usize, la
 /// The live selection's rects on screen, from the document's own layout rather than a command
 /// preview's, which can move the lines (Align Right) from under the mini toolbar's pointer.
 fn live_selection_screen_rects(app: &mut WordApp, pages: &[PlacedPage]) -> Vec<Rect> {
-    let layout = app.session.layout();
+    let layout = app.session.display_layout();
     let selected: Vec<_> = if crate::objects::selected(app).is_some() {
         Vec::new()
     } else if let Some(range) = app.session.cell_range() {

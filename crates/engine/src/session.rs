@@ -202,6 +202,7 @@ pub struct Session {
     ime_origin: bool,
     cache: LayoutCache,
     layout: LayoutSlots,
+    progressive: Option<snapshot_types::ProgressiveState>,
     output_cache: layout::OutputCache,
     /// The word being typed, left without a spelling squiggle ([`TypedWord`]).
     typing: Option<TypedWord>,

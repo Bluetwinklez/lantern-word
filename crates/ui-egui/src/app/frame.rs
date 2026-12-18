@@ -64,6 +64,10 @@ impl WordApp {
                 return Some(StatusMessage::new(tl!("AutoSaving…").to_string()));
             }
         }
+        if let Some(p) = self.session.layout_progress() {
+            let pct = (p.blocks_done.saturating_mul(100) / p.blocks_total.max(1)).min(99);
+            return Some(StatusMessage::new(i18n::fmt(tl!("Laying out pages… {percent}%"), &[("percent", &pct.to_string())])));
+        }
         None
     }
 
@@ -110,7 +114,7 @@ impl WordApp {
             self.chrome.focus_tick = self.chrome.focus_tick.wrapping_add(1);
         }
         // The status bar replays on this count; the layout is cached, and the bar reads it anyway.
-        self.chrome.page_total = if self.has_document() { self.session.layout().pages.len() } else { 0 };
+        self.chrome.page_total = if self.has_document() { self.session.display_layout().pages.len() } else { 0 };
         let window = self.windows.shown();
         let document = self.shown_document;
         let stale = |app: &WordApp| app.windows.shown() != window || (app.windows.document_tabs() && app.shown_document != document);
