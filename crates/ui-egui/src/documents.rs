@@ -180,12 +180,30 @@ impl WordApp {
         Ok(())
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn note_parked_save(&mut self, id: u64, path: std::path::PathBuf, enable_autosave: bool) {
+        let parked = self.parked.entry(id).or_default();
+        parked.autosave_path = Some(path.clone());
+        parked.read_from = Some(path.clone());
+        if enable_autosave {
+            parked.autosave_choice = None;
+            self.autosave = true;
+            self.session.autosave = true;
+        }
+        let path = path.to_string_lossy().into_owned();
+        self.ui.recent.retain(|r| *r != path);
+        self.ui.recent.insert(0, path);
+        self.ui.recent.truncate(crate::MAX_RECENT);
+    }
+
     /// Whether the open document `id` has changes that aren't written to a file yet, or a save
     /// the browser hasn't confirmed. The Save Changes prompt asks about the same work, so the
     /// prompt and a programmatic refusal cannot drift apart (#1268, #3274).
     pub(crate) fn document_unsaved_by_id(&self, id: u64) -> bool {
         let dirty = self.session.document_dirty(id);
         let unconfirmed = self.saves_in_flight.iter().any(|s| s.marked_saved && s.document == id);
+        #[cfg(not(target_arch = "wasm32"))]
+        let unconfirmed = unconfirmed || self.manual_save_pending(id);
         dirty || unconfirmed
     }
 

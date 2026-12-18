@@ -234,6 +234,10 @@ fn handle_in(app: &mut WordApp, doc: u64, method: &str, p: &Value) -> Reply {
                     return err(e);
                 }
             }
+            #[cfg(not(target_arch = "wasm32"))]
+            if let Some(error) = app.manual_save_conflict(doc, id) {
+                return err(error);
+            }
             let parked = app.parked.get_mut(&doc);
             let r = app.session.with_document(doc, |s| run_parked_command(s, parked, id, &params));
             // UI requests the command made carry `document`, so the window can tell they aren't

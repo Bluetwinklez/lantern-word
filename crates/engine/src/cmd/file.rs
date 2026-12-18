@@ -1,6 +1,8 @@
 // Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE.
 //! File tab (Backstage): new, open, save, export, print, properties; document inspection.
 
+use std::path::PathBuf;
+
 use serde_json::{Value, json};
 use lantern_word_doc::{Block, Document, StoryRef};
 
@@ -10,7 +12,7 @@ use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 #[cfg(not(target_arch = "wasm32"))]
 mod autosave;
 #[cfg(not(target_arch = "wasm32"))]
-pub use autosave::{AutoSaveKey, AutoSaveSnapshot, DocxCopy, PreparedAutoSave};
+pub use autosave::{AutoSaveKey, AutoSaveSnapshot, DocxCopy, PreparedAutoSave, PreparedSave, SaveSnapshot};
 
 /// Longest user name kept, in characters; longer names are cut, not refused.
 /// `format` of the save commands for an `.xml` file: Word 2003 XML Document (WordprocessingML 2003).
@@ -485,6 +487,67 @@ fn save(s: &mut Session, v: &Value) -> CmdResult {
             return Ok(json!({"saved": false}));
         }
     };
+    let mut plan = plan_save(s, v, path, as_copy, true)?;
+    plan.detect_xml_format();
+    let SavePlan { path, unchanged, opts, metric_font_notices: report_fonts, .. } = &plan;
+    let unchanged = *unchanged;
+    // Undone below if the write fails: a failed save (no permission, disk full, a bad path)
+    // must not leave the document's own save stamps — zoom, modified/created, author, revision —
+    // changed, or a later save would persist them for a write that never actually happened.
+    let before_stamp =
+        (s.doc.settings.zoom, s.doc.core.last_modified_by.clone(), s.doc.core.created.clone(), s.doc.core.modified.clone(), s.doc.core.revision);
+    s.stamp_save();
+    let password = if as_copy && opts.pdf_a.is_some() {
+        None
+    } else {
+        s.password.as_ref().map(crate::io::Password::as_str)
+    };
+    // A header/footer just made and left empty isn't saved (#960).
+    let copy = super::insert::saved_copy(s);
+    // A Markdown file's own text goes back as it is while it still says what the document holds;
+    // once it doesn't (an edit in the formatted view), the document is written out again.
+    let exact = super::md_source::text_to_save(s, path, opts.markup);
+    let rewritten = exact.is_none() && !s.md_file.is_empty() && super::md_source::is_markdown_file(path);
+    let doc = copy.as_ref().unwrap_or(&s.doc);
+    let mut metric_font_notices = None;
+    let written = match &exact {
+        Some(text) => crate::io::save_text_path_checked(path, text, unchanged),
+        None if *report_fonts => {
+            crate::io::save_pdf_with_font_notices(path, doc, opts, unchanged).map(|(stamp, notices)| {
+                metric_font_notices = Some(notices);
+                stamp
+            })
+        }
+        None => crate::io::save_path_checked(path, doc, password, opts, unchanged),
+    };
+    let encrypted = password.is_some() && crate::io::can_encrypt(&path.to_string_lossy());
+    if written.is_err() || as_copy {
+        (s.doc.settings.zoom, s.doc.core.last_modified_by, s.doc.core.created, s.doc.core.modified, s.doc.core.revision) = before_stamp;
+    }
+    let stamp = written.map_err(CmdError::Failed)?;
+    let output = SaveOutput { stamp, encrypted, exact, rewritten, notices: metric_font_notices };
+    Ok(plan.finish(s, output, true))
+}
+
+struct SavePlan {
+    path: PathBuf,
+    unchanged: Option<crate::io::FileStamp>,
+    opts: crate::io::ExportOptions,
+    as_copy: bool,
+    adopts_path: bool,
+    sniff_xml: bool,
+    metric_font_notices: bool,
+}
+
+struct SaveOutput {
+    stamp: crate::io::FileStamp,
+    encrypted: bool,
+    exact: Option<String>,
+    rewritten: bool,
+    notices: Option<Vec<(&'static str, String)>>,
+}
+
+fn plan_save(s: &mut Session, v: &Value, path: PathBuf, as_copy: bool, check_disk: bool) -> Result<SavePlan, CmdError> {
     let pdf_a = pdf_a_option(v, &path.to_string_lossy())?;
     let pdf_ua = pdf_ua_option(v, &path.to_string_lossy())?;
     check_strict_output(p::bool(v, "strict").unwrap_or(false), &path.to_string_lossy())?;
@@ -501,7 +564,8 @@ fn save(s: &mut Session, v: &Value) -> CmdResult {
     if own_conditional && unchanged.is_none() {
         return Err(CmdError::Failed(format!("{} could not be checked against the file as it was opened or saved here", name())));
     }
-    if let Some(stamp) = unchanged
+    if check_disk
+        && let Some(stamp) = unchanged
         && crate::io::file_stamp(&path) != Some(stamp)
     {
         return Err(CmdError::Failed(format!("{} was changed or removed by another program after it was opened or saved here", name())));
@@ -526,82 +590,68 @@ fn save(s: &mut Session, v: &Value) -> CmdResult {
         check_keeps_password(s, &name()).map_err(CmdError::Params)?;
     }
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-    let mut opts = crate::io::ExportOptions { pdf_a, pdf_ua, ..export_options(s, v) };
-    match v.get("format").filter(|f| !f.is_null()) {
-        None => {
-            // Saving over a Word 2003 XML file (one opened as such, say) keeps its format.
-            opts.word2003 = ext == "xml" && is_word_2003_file(&path);
-        }
+    let opts = crate::io::ExportOptions { pdf_a, pdf_ua, ..export_options(s, v) };
+    let format = v.get("format").filter(|f| !f.is_null());
+    match format {
+        None => {}
         Some(f) if matches!(f.as_str(), Some(FORMAT_WORD_2003 | FORMAT_FLAT_OPC)) && ext == "xml" => {}
         Some(_) => {
             return Err(CmdError::Params(format!("`format` is \"{FORMAT_WORD_2003}\" or \"{FORMAT_FLAT_OPC}\", and only for an .xml file")));
         }
     }
-    // Undone below if the write fails: a failed save (no permission, disk full, a bad path)
-    // must not leave the document's own save stamps — zoom, modified/created, author, revision —
-    // changed, or a later save would persist them for a write that never actually happened.
-    let before_stamp =
-        (s.doc.settings.zoom, s.doc.core.last_modified_by.clone(), s.doc.core.created.clone(), s.doc.core.modified.clone(), s.doc.core.revision);
-    s.stamp_save();
-    let password = if as_copy && pdf_a.is_some() {
-        None
-    } else {
-        s.password.as_ref().map(crate::io::Password::as_str)
-    };
-    // A header/footer just made and left empty isn't saved (#960).
-    let copy = super::insert::saved_copy(s);
-    // A Markdown file's own text goes back as it is while it still says what the document holds;
-    // once it doesn't (an edit in the formatted view), the document is written out again.
-    let exact = super::md_source::text_to_save(s, &path, opts.markup);
-    let rewritten = exact.is_none() && !s.md_file.is_empty() && super::md_source::is_markdown_file(&path);
-    let doc = copy.as_ref().unwrap_or(&s.doc);
-    let mut metric_font_notices = None;
-    let written = match &exact {
-        Some(text) => crate::io::save_text_path_checked(&path, text, unchanged),
-        None if p::bool(v, "metricFontNotices") == Some(true) && path.to_string_lossy().to_ascii_lowercase().ends_with(".pdf") => {
-            crate::io::save_pdf_with_font_notices(&path, doc, &opts, unchanged).map(|(stamp, notices)| {
-                metric_font_notices = Some(notices);
-                stamp
-            })
-        }
-        None => crate::io::save_path_checked(&path, doc, password, &opts, unchanged),
-    };
-    let encrypted = password.is_some() && crate::io::can_encrypt(&path.to_string_lossy());
-    if written.is_err() || as_copy {
-        (s.doc.settings.zoom, s.doc.core.last_modified_by, s.doc.core.created, s.doc.core.modified, s.doc.core.revision) = before_stamp;
-    }
-    let stamp = written.map_err(CmdError::Failed)?;
-    let mut result = json!({"saved": true, "path": path.to_string_lossy(), "encrypted": encrypted});
-    if let Some(notices) = metric_font_notices {
-        result["metricFontNotices"] = json!(notices);
-    }
-    if as_copy {
-        // A copy over the document's own file is the file now: what AutoSave checks against.
-        if s.path.as_deref() == Some(path.as_path()) {
-            s.disk_stamp = Some(stamp);
-        }
-        result["copy"] = json!(true);
-        return Ok(result);
-    }
-    // A save in a format that doesn't keep everything (plain text, Markdown, a page image) is a
-    // copy, except over the document's own file: a note.txt opened and saved is saved (#2376).
-    // A Markdown file saved as another one loses nothing its own save wouldn't: it moves there.
     let own_file = s.path.as_deref() == Some(path.as_path());
     let markdown_to_markdown = super::md_source::is_markdown_file(&path) && s.path.as_deref().is_some_and(super::md_source::is_markdown_file);
-    if own_file
+    let adopts_path = !as_copy && (own_file
         || markdown_to_markdown
-        || [crate::io::NATIVE_EXT, "docx", "docm", "dotx", "dotm", "odt", "ott", "fodt", "rtf", "json", "xml"].contains(&ext.as_str())
-    {
-        s.path = Some(path.clone());
-        // The file this save wrote, not whatever is there by the time it is looked at again.
-        s.disk_stamp = Some(stamp);
-        s.dirty = false;
-        s.relayout();
-        // What the file holds now.
-        s.md_file = super::md_source::FileText::saved(exact.filter(|_| super::md_source::is_markdown_file(&path)));
+        || [crate::io::NATIVE_EXT, "docx", "docm", "dotx", "dotm", "odt", "ott", "fodt", "rtf", "json", "xml"].contains(&ext.as_str()));
+    let metric_font_notices = p::bool(v, "metricFontNotices") == Some(true)
+        && path.to_string_lossy().to_ascii_lowercase().ends_with(".pdf");
+    Ok(SavePlan {
+        path,
+        unchanged,
+        opts,
+        as_copy,
+        adopts_path,
+        sniff_xml: ext == "xml" && format.is_none(),
+        metric_font_notices,
+    })
+}
+
+impl SavePlan {
+    fn detect_xml_format(&mut self) {
+        if self.sniff_xml {
+            self.opts.word2003 = is_word_2003_file(&self.path);
+        }
     }
-    result["rewritten"] = json!(rewritten);
-    Ok(result)
+
+    fn finish(self, s: &mut Session, output: SaveOutput, current: bool) -> Value {
+        let SaveOutput { stamp, encrypted, exact, rewritten, notices } = output;
+        let mut result = json!({"saved": true, "path": self.path.to_string_lossy(), "encrypted": encrypted});
+        if let Some(notices) = notices {
+            result["metricFontNotices"] = json!(notices);
+        }
+        if self.as_copy {
+            if s.path.as_deref() == Some(self.path.as_path()) {
+                s.disk_stamp = Some(stamp);
+            }
+            result["copy"] = json!(true);
+        } else {
+            if self.adopts_path {
+                s.disk_stamp = Some(stamp);
+                let markdown = super::md_source::is_markdown_file(&self.path);
+                if current {
+                    s.dirty = false;
+                    s.md_file = super::md_source::FileText::saved(exact.filter(|_| markdown));
+                } else if markdown {
+                    s.md_file.record_saved(exact);
+                }
+                s.path = Some(self.path);
+                s.relayout();
+            }
+            result["rewritten"] = json!(rewritten);
+        }
+        result
+    }
 }
 
 /// Does `path` hold a Word 2003 XML Document already (so a plain save keeps that format)?

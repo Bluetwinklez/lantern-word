@@ -90,6 +90,20 @@ impl FileText {
         Self { saved: text, latest: None, cached_exact: RefCell::new(None) }
     }
 
+    /// Keep any newer source text alongside the snapshot just written to disk.
+    pub(super) fn record_saved(&mut self, text: Option<String>) {
+        self.saved = text;
+        *self.cached_exact.get_mut() = None;
+    }
+
+    pub(super) fn matching_text(&self, doc: &Document) -> Option<String> {
+        [self.latest.as_deref(), self.saved.as_deref()]
+            .into_iter()
+            .flatten()
+            .find(|text| parse(doc, text).is_ok_and(|parsed| parsed.same_content(doc)))
+            .map(str::to_string)
+    }
+
     /// No text is kept.
     pub fn is_empty(&self) -> bool {
         self.saved.is_none() && self.latest.is_none()
@@ -103,8 +117,7 @@ fn exact_text(s: &Session) -> Option<String> {
     {
         return res.clone();
     }
-    let kept = [s.md_file.latest.as_deref(), s.md_file.saved.as_deref()];
-    let res = kept.into_iter().flatten().find(|text| parse(&s.doc, text).is_ok_and(|d| d.same_content(&s.doc))).map(str::to_string);
+    let res = s.md_file.matching_text(&s.doc);
     *s.md_file.cached_exact.borrow_mut() = Some((s.rev(), res.clone()));
     res
 }

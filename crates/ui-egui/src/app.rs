@@ -392,6 +392,7 @@ impl WordApp {
         self.settle_saves();
         #[cfg(not(target_arch = "wasm32"))]
         {
+            self.settle_manual_saves();
             self.poll_background_open(ctx);
             self.prune_autosaves();
         }

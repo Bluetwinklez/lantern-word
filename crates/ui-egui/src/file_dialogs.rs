@@ -549,35 +549,48 @@ impl WordApp {
                 // since its own render loop skips the status bar while Backstage is open.
                 // `fail_save_as` reaches both.
                 let result = picked.map(|path| self.run("file.save", json!({"path": path})));
-                let saved = matches!(&result, Some(Ok(v)) if v.get("saved").and_then(Value::as_bool) == Some(true) || v.get("downloaded").is_some());
-                if saved {
-                    self.ui.backstage = false;
-                    if let Some(ctx) = self.ctx.clone() {
-                        self.canvas.focus_page(&ctx);
-                    }
-                    self.clear_save_as_error();
+                #[cfg(not(target_arch = "wasm32"))]
+                if let Some(Ok(value)) = &result
+                    && value["pending"] == "save"
+                {
+                    self.after_manual_save(after);
+                    return Ok(value.clone());
                 }
-                match after {
-                    AfterSave::Nothing => {
-                        if let Some(Err(error)) = &result {
-                            self.fail_save_as(error);
-                        }
-                        Ok(json!({"saved": saved}))
-                    }
-                    AfterSave::AutoSave => {
-                        if saved {
-                            self.autosave_choice = None;
-                            self.autosave = true;
-                            self.session.autosave = true;
-                        } else if let Some(Err(error)) = &result {
-                            self.fail_save_as(error);
-                        }
-                        Ok(json!({"saved": saved}))
-                    }
-                    // PLAN(shell-w8): sh.A7 continue_after_save
-                    AfterSave::Closing => self.continue_after_save(result, saved),
-                }
+                self.finish_save_as(after, result, true)
             }
+        }
+    }
+
+    pub(crate) fn finish_save_as(
+        &mut self, after: AfterSave, result: Option<Result<Value, String>>, return_to_document: bool,
+    ) -> Result<Value, String> {
+        let saved = matches!(&result, Some(Ok(v)) if v.get("saved").and_then(Value::as_bool) == Some(true) || v.get("downloaded").is_some());
+        if saved && return_to_document {
+            self.ui.backstage = false;
+            if let Some(ctx) = self.ctx.clone() {
+                self.canvas.focus_page(&ctx);
+            }
+            self.clear_save_as_error();
+        }
+        match after {
+            AfterSave::Nothing => {
+                if let Some(Err(error)) = &result {
+                    self.fail_save_as(error);
+                }
+                Ok(json!({"saved": saved}))
+            }
+            AfterSave::AutoSave => {
+                if saved {
+                    self.autosave_choice = None;
+                    self.autosave = true;
+                    self.session.autosave = true;
+                } else if let Some(Err(error)) = &result {
+                    self.fail_save_as(error);
+                }
+                Ok(json!({"saved": saved}))
+            }
+            // PLAN(shell-w8): sh.A7 continue_after_save
+            AfterSave::Closing => self.continue_after_save(result, saved),
         }
     }
 

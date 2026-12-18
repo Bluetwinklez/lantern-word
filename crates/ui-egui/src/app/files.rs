@@ -91,6 +91,11 @@ impl WordApp {
                         self.cancel_closing();
                         return Err(error);
                     }
+                    #[cfg(not(target_arch = "wasm32"))]
+                    if self.manual_save_pending(doc) {
+                        self.after_manual_save(file_dialogs::AfterSave::Closing);
+                        return Ok(json!({"pending": "save"}));
+                    }
                     // A new document or an import-only Word file: ask where through Save As. The
                     // guard goes on once that has saved, on a later frame (#94).
                     if (self.session.path.is_none() || self.legacy_word_path()) && !self.browser_saves() {
@@ -103,6 +108,15 @@ impl WordApp {
                                 Ok(json!({"done": false}))
                             }
                         };
+                    }
+                    #[cfg(not(target_arch = "wasm32"))]
+                    match self.queue_manual_save("file.save", &json!({})) {
+                        Ok(Some(pending)) => {
+                            self.after_manual_save(file_dialogs::AfterSave::Closing);
+                            return Ok(pending);
+                        }
+                        Ok(None) => {}
+                        Err(error) => return Err(self.save_failed(&error)),
                     }
                     match self.save_for_prompt() {
                         Ok(PromptSave::Saved) => step = self.with_guard(|g| g.saved()),
@@ -344,6 +358,30 @@ impl WordApp {
                 let step = self.with_guard(|g| g.saved());
                 self.drive_guard(step, None)
             }
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn finish_pending_close_save(&mut self, document: u64, result: Result<Value, String>) {
+        if !self.closing.as_ref().is_some_and(|c| c.prompt.is_none() && c.guard.current() == Some(&document)) {
+            return;
+        }
+        if let Err(error) = self.show_guard_document(document) {
+            self.cancel_closing();
+            self.status(error);
+            return;
+        }
+        let saved = result.as_ref().is_ok_and(|value| value["saved"].as_bool() == Some(true));
+        let written_path = result.as_ref().ok().and_then(|v| v["path"].as_str()).map(std::path::Path::new);
+        let finished = if saved && self.session.dirty && written_path == self.session.path.as_deref() {
+            // The snapshot reached disk, but work added while it was saving needs a new answer.
+            let step = self.with_guard(|g| g.retry_after_failure());
+            self.drive_guard(step, None)
+        } else {
+            self.continue_after_save(Some(result), saved)
+        };
+        if let Err(error) = finished {
+            self.status(error);
         }
     }
 
@@ -786,7 +824,12 @@ impl WordApp {
     /// failure, and the user decides by saving (or reopening the file).
     pub(crate) fn autosave_tick(&mut self, now: f64) {
         #[cfg(not(target_arch = "wasm32"))]
-        self.settle_autosave();
+        {
+            if self.manual_save_pending(self.session.document_id()) {
+                return;
+            }
+            self.settle_autosave();
+        }
         if self.autosaves() && self.session.dirty && now - self.last_autosave > 2500.0 && self.canvas.glide.since_restart_ms(now) > 1500.0 {
             self.last_autosave = now;
             #[cfg(not(target_arch = "wasm32"))]

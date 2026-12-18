@@ -148,7 +148,7 @@ fn replace_with(
     };
     prepare(temp.file()?)?;
     check()?;
-    temp.commit(path)
+    PreparedReplacement { temp, path: path.to_path_buf() }.commit()
 }
 
 /// No temporary file may be created beside `path` (`refused` says why). A file that doesn't exist

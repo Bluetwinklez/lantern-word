@@ -985,7 +985,7 @@ fn write_checked(path: &std::path::Path, bytes: &[u8], unchanged: Option<FileSta
     }
 }
 
-/// AutoSave's sibling file, synchronized on the job thread before the session makes it current.
+/// A save's sibling file, synchronized on the job thread before the session makes it current.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) struct StagedSave {
     path: std::path::PathBuf,
@@ -1004,6 +1004,20 @@ impl StagedSave {
         crate::file_access::check_write(&path.to_string_lossy())?;
         let replacement = safe_save::PreparedReplacement::new(&path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
         Ok(Self { path, unchanged, replacement })
+    }
+
+    /// An explicit save publishes its snapshot on the worker. It uses the same sibling-file
+    /// preparation, with the regular writer's create-new fallback for picker-authorized paths.
+    pub(crate) fn write_manual(
+        path: &std::path::Path, unchanged: Option<FileStamp>, generate: impl FnOnce() -> Result<Vec<u8>, String>,
+    ) -> Result<FileStamp, String> {
+        crate::file_access::check_write(&path.to_string_lossy())?;
+        if let Some(stamp) = unchanged {
+            check_save_stamp(path, stamp)?;
+        }
+        let bytes = generate()?;
+        crate::file_access::check_write(&path.to_string_lossy())?;
+        write_checked(path, &bytes, unchanged)
     }
 
     pub(crate) fn commit(self) -> Result<FileStamp, String> {
@@ -1155,10 +1169,14 @@ pub(crate) fn save_pdf_with_font_notices(
     unchanged: Option<FileStamp>,
 ) -> Result<(FileStamp, Vec<(&'static str, String)>), String> {
     let mut notices = Vec::new();
-    let stamp = save_generated_path(path, unchanged, || {
-        crate::io_ext::export_pdf(doc, opts, |layout| notices = crate::cmd::font::output_metric_font_notices(&layout.pages))
-    })?;
+    let stamp = save_generated_path(path, unchanged, || pdf_bytes_with_font_notices(doc, opts, &mut notices))?;
     Ok((stamp, notices))
+}
+
+pub(crate) fn pdf_bytes_with_font_notices(
+    doc: &Document, opts: &ExportOptions, notices: &mut Vec<(&'static str, String)>,
+) -> Result<Vec<u8>, String> {
+    crate::io_ext::export_pdf(doc, opts, |layout| *notices = crate::cmd::font::output_metric_font_notices(&layout.pages))
 }
 
 #[cfg(not(target_arch = "wasm32"))]

@@ -64,3 +64,7 @@
 	Send text for translation	Send text for translation
 	Check for updates when Lantern Word starts	Check for updates when Lantern Word starts
 	Off by default: nothing is sent until you turn this on. Help › Check for Updates always works.	Off by default: nothing is sent until you turn this on. Help › Check for Updates always works.
+	Saving file…	Saving file…
+	Waiting for the save to finish…	Waiting for the save to finish…
+	The save worker stopped.	The save worker stopped.
+	The document's save destination or settings changed while saving.	The document's save destination or settings changed while saving.

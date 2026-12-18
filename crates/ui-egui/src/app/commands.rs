@@ -249,6 +249,11 @@ impl WordApp {
         if let Some(error) = self.document_required_error(id) {
             return Err(error);
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(error) = self.manual_save_conflict(self.session.document_id(), id).map(str::to_string) {
+            self.status(error.clone());
+            return Err(error);
+        }
         if let Some(r) = self.ui_command(id, &params) {
             return r;
         }
@@ -432,12 +437,8 @@ impl WordApp {
         if let Ok(v) = &r {
             self.note_file_on_disk(id, &params, v);
         }
-        // A Markdown file edited in the formatted view was written out again, not kept as it was.
-        if let Ok(v) = &r
-            && matches!(id, "file.save" | "file.saveAs")
-            && v.get("rewritten").and_then(Value::as_bool) == Some(true)
-        {
-            self.status_long(tl!("Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept."));
+        if let Ok(v) = &r {
+            self.report_rewritten_save(id, v);
         }
         // A renamed file is the same file: AutoSave keeps covering it, and Recent drops the old name.
         if r.is_ok()
@@ -506,6 +507,21 @@ impl WordApp {
             };
         }
         #[cfg(not(target_arch = "wasm32"))]
+        if matches!(id, "file.save" | "file.saveAs") {
+            self.clear_command_targets(id);
+            if let Some(error) = self.document_required_error(id) {
+                return Err(error);
+            }
+            match self.queue_manual_save(id, &params) {
+                Ok(Some(pending)) => return Ok(pending),
+                Ok(None) => {}
+                Err(error) => {
+                    self.status(error.clone());
+                    return Err(error);
+                }
+            }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
         if let Some(pending) = self.queue_open(id, &params) {
             return Ok(pending);
         }
@@ -554,6 +570,19 @@ impl WordApp {
             self.ui.backstage = false;
         }
         r
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn note_manual_save(&mut self, id: &str, result: &Value) {
+        self.note_file_on_disk(id, &Value::Null, result);
+        self.report_rewritten_save(id, result);
+        self.after_command(id, false);
+    }
+
+    fn report_rewritten_save(&mut self, id: &str, result: &Value) {
+        if matches!(id, "file.save" | "file.saveAs") && result["rewritten"].as_bool() == Some(true) {
+            self.status_long(tl!("Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept."));
+        }
     }
 
     /// Which file on disk the document is in, after `file.save`, `file.saveAs` or `file.open`.

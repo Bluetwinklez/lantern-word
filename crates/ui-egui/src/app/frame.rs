@@ -51,6 +51,9 @@ impl WordApp {
             if self.opening_document(document) {
                 return Some(StatusMessage::new(tl!("Opening file…").to_string()));
             }
+            if self.manual_save_pending(document) {
+                return Some(StatusMessage::new(tl!("Saving file…").to_string()));
+            }
             if self.autosave_pending(document) {
                 return Some(StatusMessage::new(tl!("AutoSaving…").to_string()));
             }

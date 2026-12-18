@@ -4,7 +4,8 @@ use lantern_word_doc::{Document, Zoom};
 use serde_json::Value;
 
 use crate::{Session, io};
-use super::{export_options, is_word_2003_file};
+use super::{SaveOutput, SavePlan, export_options, is_word_2003_file, plan_save};
+use crate::cmd::{insert, md_source};
 
 /// The active document must still have the same identity, content and save state at commit.
 /// Password and path can change independently of the document revision.
@@ -148,6 +149,123 @@ impl AutoSaveSnapshot {
             author: self.doc.core.last_modified_by,
             save_revision: self.doc.core.revision,
         })
+    }
+}
+
+/// Native Save or Save As input. The worker has no access to the live session.
+pub struct SaveSnapshot {
+    plan: SavePlan,
+    doc: Document,
+    temporary_headers: Vec<u32>,
+    markdown: Option<md_source::FileText>,
+    key: SaveKey,
+}
+
+struct SaveKey {
+    document: u64,
+    revision: u64,
+    path: Option<PathBuf>,
+    disk_stamp: Option<io::FileStamp>,
+    password: Option<io::Password>,
+    save_revision: u32,
+}
+
+/// The published file and save metadata to reconcile with the live document.
+pub struct PreparedSave {
+    plan: SavePlan,
+    key: SaveKey,
+    stamps: SaveStamps,
+    output: SaveOutput,
+}
+
+struct SaveStamps {
+    zoom: Option<Zoom>,
+    modified: String,
+    created: String,
+    author: String,
+    revision: u32,
+}
+
+impl SaveSnapshot {
+    /// Prepare a user save with a known destination. The picker and copy commands use their
+    /// own entry points. Markdown Source edits must be applied before taking the snapshot.
+    pub fn new(session: &mut Session, id: &str, params: &Value, path: PathBuf) -> Result<Self, crate::CmdError> {
+        md_source::before_command(session, id, false)?;
+        let plan = plan_save(session, params, path, false, false)?;
+        let markdown = (md_source::is_markdown_file(&plan.path) && !session.md_file.is_empty()).then(|| session.md_file.clone());
+        let mut doc = session.doc.clone();
+        Session::stamp_document(&mut doc, &session.view, &session.author);
+        Ok(Self {
+            plan,
+            doc,
+            temporary_headers: session.new_header_parts.clone(),
+            markdown,
+            key: SaveKey {
+                document: session.document_id(),
+                revision: session.rev(),
+                path: session.path.clone(),
+                disk_stamp: session.disk_stamp,
+                password: session.password.clone(),
+                save_revision: session.doc.core.revision,
+            },
+        })
+    }
+
+    pub fn write(self) -> Result<PreparedSave, String> {
+        let Self { mut plan, mut doc, temporary_headers, markdown, key } = self;
+        let exact = markdown.as_ref().filter(|_| !plan.opts.markup).and_then(|text| text.matching_text(&doc));
+        let rewritten = exact.is_none() && markdown.is_some();
+        let mut notices = plan.metric_font_notices.then(Vec::new);
+        let encrypted = key.password.is_some() && io::can_encrypt(&plan.path.to_string_lossy());
+        let path = plan.path.clone();
+        let stamp = io::StagedSave::write_manual(&path, plan.unchanged, || {
+            if let Some(text) = &exact {
+                return Ok(text.as_bytes().to_vec());
+            }
+            plan.detect_xml_format();
+            insert::clean_save_snapshot(&mut doc, &temporary_headers);
+            if let Some(notices) = &mut notices {
+                return io::pdf_bytes_with_font_notices(&doc, &plan.opts, notices);
+            }
+            io::save_bytes_with(&plan.path.to_string_lossy(), &doc, key.password.as_ref().map(io::Password::as_str), &plan.opts)
+        })?;
+        let stamps = SaveStamps {
+            zoom: doc.settings.zoom,
+            modified: doc.core.modified,
+            created: doc.core.created,
+            author: doc.core.last_modified_by,
+            revision: doc.core.revision,
+        };
+        let output = SaveOutput { stamp, encrypted, exact, rewritten, notices };
+        Ok(PreparedSave { plan, key, stamps, output })
+    }
+}
+
+impl PreparedSave {
+    /// A later edit does not invalidate an explicit Save As. Only the saved snapshot reached
+    /// disk, so the live document adopts the new file and still has unsaved changes.
+    pub fn finish(self, session: &mut Session) -> Result<Value, String> {
+        let Self { plan, key, stamps, output } = self;
+        if session.document_id() != key.document
+            || session.path != key.path
+            || session.disk_stamp != key.disk_stamp
+            || session.password != key.password
+        {
+            return Err("The document's save destination or settings changed while saving.".into());
+        }
+        let current = session.rev() == key.revision && !session.md_source.as_ref().is_some_and(|src| src.is_pending());
+        if session.doc.core.revision == key.save_revision {
+            session.doc.core.revision = stamps.revision;
+        }
+        if current {
+            session.doc.settings.zoom = stamps.zoom;
+            session.doc.core.modified = stamps.modified;
+            session.doc.core.created = stamps.created;
+            session.doc.core.last_modified_by = stamps.author;
+        } else if plan.adopts_path {
+            session.dirty = true;
+        }
+        Ok(plan.finish(session, output, current))
     }
 }
 
