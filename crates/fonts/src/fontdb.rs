@@ -108,15 +108,18 @@ pub struct FontDb {
     catalog: RwLock<Vec<CatalogEntry>>,
     /// Fonts the user added at run time, and the folder they are stored in (#582).
     user: RwLock<user::UserFonts>,
-    /// Bumped whenever user fonts are added or removed ([`FontDb::generation`]).
+    /// Bumped when fonts available to callers change ([`FontDb::generation`]).
     generation: AtomicU64,
     /// The folders the system font scan reads (the platform's font folders for [`FontDb::global`]).
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     font_dirs: Vec<std::path::PathBuf>,
-    /// Set once the font folders have been scanned. Lookups by family name wait for the first
-    /// scan, so what they find doesn't depend on what ran before them.
+    /// Set once the font folders have been scanned. Headless lookups wait for the first scan.
     #[cfg(not(target_arch = "wasm32"))]
     cataloged: std::sync::OnceLock<()>,
+    #[cfg(not(target_arch = "wasm32"))]
+    background_fonts: std::sync::OnceLock<Option<catalog::BackgroundFonts>>,
+    #[cfg(all(test, not(target_arch = "wasm32")))]
+    before_catalog_scan: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     /// Held while an installed family's files load, so two lookups don't load it twice.
     #[cfg(not(target_arch = "wasm32"))]
     loading: Mutex<()>,
@@ -184,6 +187,10 @@ impl FontDb {
             #[cfg(not(target_arch = "wasm32"))]
             cataloged: std::sync::OnceLock::new(),
             #[cfg(not(target_arch = "wasm32"))]
+            background_fonts: std::sync::OnceLock::new(),
+            #[cfg(all(test, not(target_arch = "wasm32")))]
+            before_catalog_scan: Mutex::new(None),
+            #[cfg(not(target_arch = "wasm32"))]
             loading: Mutex::new(()),
             #[cfg(not(target_arch = "wasm32"))]
             sys: Mutex::new(SysFallback { enabled: true, ..Default::default() }),
@@ -219,6 +226,14 @@ impl FontDb {
         GLOBAL.get_or_init(|| FontDb::with_font_dirs(system_font_dirs()))
     }
 
+    /// The generation used to invalidate layouts when the desktop worker publishes fonts.
+    pub fn global_background_generation() -> u64 {
+        #[cfg(not(target_arch = "wasm32"))]
+        return GLOBAL.get().filter(|db| db.background_fonts().is_some()).map_or(0, Self::generation);
+        #[cfg(target_arch = "wasm32")]
+        0
+    }
+
     /// Initialize a test process with only the repository's pinned bundled fonts: no optional
     /// lantern-fonts, user fonts or system font directories. Call before any global font lookup.
     /// Returns false if a normal global database was already initialized; never replaces it.
@@ -242,10 +257,13 @@ impl FontDb {
         self.faces.read().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// The system font catalog, scanned first if it hasn't been yet.
+    /// The current system font catalog. A desktop lookup can use the bundled fonts while the
+    /// worker finishes the first scan.
     #[cfg(not(target_arch = "wasm32"))]
     fn read_catalog(&self) -> std::sync::RwLockReadGuard<'_, Vec<CatalogEntry>> {
-        self.ensure_catalog();
+        if self.background_fonts().is_none() {
+            self.ensure_catalog();
+        }
         self.catalog.read().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 }

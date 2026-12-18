@@ -896,6 +896,7 @@ fn main() -> eframe::Result {
             let ctx = ctx.clone();
             move || ctx.request_repaint()
         };
+        lantern_word_fonts::FontDb::global().start_background_font_loading(wake.clone());
         // The interface language: the saved choice, else the system's.
         let lang = lantern_word_ui_egui::i18n::Lang::from_pref(&settings.lock().get().language);
         let (file_service, panels) = FileService::new(Wake::new(wake.clone()));

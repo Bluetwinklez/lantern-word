@@ -170,6 +170,7 @@ pub(crate) fn env_hash(doc: &Document, cache: &mut LayoutCache, opts: &LayoutOpt
     opts.field_codes.hash(&mut h);
     opts.proof.hash(&mut h);
     lantern_word_proof::dictionary_generation().hash(&mut h);
+    lantern_word_fonts::FontDb::global_background_generation().hash(&mut h);
     hyphenation_key(doc).hash(&mut h);
     outline.hash(&mut h);
     opts.filename.hash(&mut h);

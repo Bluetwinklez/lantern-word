@@ -599,7 +599,7 @@ fn style_name(bold: bool, italic: bool) -> &'static str {
     }
 }
 
-type Memo = (u64, HashMap<(String, bool, bool), Resolved>);
+type Memo = (u64, HashMap<(String, bool, bool, bool), Resolved>);
 
 fn resolve_cache() -> &'static Mutex<Memo> {
     static CACHE: OnceLock<Mutex<Memo>> = OnceLock::new();
@@ -620,7 +620,7 @@ struct FallbackListMemo {
     families: std::collections::HashSet<String>,
     probed: HashMap<String, bool>,
     lists: HashMap<(u64, usize), (String, FamilyResolution)>,
-    long_resolved: HashMap<(u64, usize, bool, bool), (String, Resolved)>,
+    long_resolved: HashMap<(u64, usize, bool, bool, bool), (String, Resolved)>,
     classes: HashMap<(u64, usize), (String, ListClass)>,
 }
 
@@ -778,17 +778,18 @@ fn resolve_fallback_list(db: &FontDb, family: &str, has_family: impl Fn(&str, &m
     (crate::FALLBACK_FAMILY.to_string(), true, core)
 }
 
-/// Resolve `family` with bold/italic to a face (memoised until user fonts are added or removed,
-/// [`FontDb::generation`]).
+/// Resolve `family` with bold/italic to a face, memoised until [`FontDb::generation`] changes.
 pub fn resolve(family: &str, bold: bool, italic: bool) -> Resolved {
-    let cache = resolve_cache();
     let db = FontDb::global();
+    let cache = resolve_cache();
     let generation = db.generation();
+    // An output layout must never reuse a face from a lookup while the worker was loading it.
+    let complete = db.requires_complete_system_fonts();
     let cacheable = family.len() <= FAMILY_KEY_MAX;
-    let key = (if cacheable { family.to_string() } else { String::new() }, bold, italic);
+    let key = (if cacheable { family.to_string() } else { String::new() }, bold, italic, complete);
     let long_key = (!cacheable && family.contains(';')).then(|| {
         let (h, len) = family_list_key(family);
-        (h, len, bold, italic)
+        (h, len, bold, italic, complete)
     });
     {
         let mut c = cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner);

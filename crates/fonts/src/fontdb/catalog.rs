@@ -6,6 +6,26 @@ use super::names::{CatalogEntry, file_face_names, style_italic, style_weight};
 use super::names::{LocalName, MAX_FAMILY_NAME, MAX_FILE_FACES, enumerate_faces, make_face, name_language_matches};
 use super::{Arc, FontDb, HashMap};
 
+#[cfg(not(target_arch = "wasm32"))]
+type FamilyPaths = Vec<std::path::PathBuf>;
+
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) struct BackgroundFonts {
+    requests: std::sync::mpsc::Sender<FamilyLoad>,
+    requested: std::sync::Mutex<std::collections::HashSet<FamilyPaths>>,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+struct FamilyLoad {
+    paths: FamilyPaths,
+    finished: Option<std::sync::mpsc::Sender<()>>,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+thread_local! {
+    static COMPLETE_SYSTEM_FONTS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 impl FontDb {
     /// Family names available (loaded plus cataloged system fonts), sorted and deduplicated. Like
     /// Word's font list, this holds each face's legacy family name too ("Roboto Light", "Inter
@@ -163,15 +183,88 @@ impl FontDb {
         });
     }
 
-    /// Catalog the installed fonts on a background thread, so the first lookup by family name
-    /// (opening a file, the font menus) doesn't wait for the scan. A no-op once they are
-    /// cataloged, and on wasm.
+    /// Warm the catalog on a background thread. Synchronous callers may still wait for it.
+    /// A no-op once the fonts are cataloged, and on wasm.
     pub fn scan_in_background(&'static self) {
         #[cfg(not(target_arch = "wasm32"))]
         if self.cataloged.get().is_none() {
             // A failed spawn leaves the scan to the first lookup that needs it.
             let _ = std::thread::Builder::new().name("font-scan".into()).spawn(move || self.ensure_catalog());
         }
+    }
+
+    /// Start the desktop's system font worker. Named lookups can use bundled faces until the
+    /// catalog and requested families are ready. Call before doing any desktop layouts. `wake`
+    /// schedules a frame after the font generation changes.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn start_background_font_loading(&'static self, wake: impl Fn() + Send + 'static) {
+        self.background_fonts.get_or_init(|| {
+            let (requests, work) = std::sync::mpsc::channel::<FamilyLoad>();
+            let worker = std::thread::Builder::new().name("system-fonts".into()).spawn(move || {
+                self.cataloged.get_or_init(|| {
+                    self.scan_font_dirs();
+                    self.generation.fetch_add(1, Ordering::AcqRel);
+                });
+                wake();
+                for FamilyLoad { paths, finished } in work {
+                    let has_files = !paths.is_empty();
+                    if has_files {
+                        self.load_family_files(paths);
+                        self.generation.fetch_add(1, Ordering::AcqRel);
+                    }
+                    if let Some(finished) = finished {
+                        let _ = finished.send(());
+                    }
+                    if has_files {
+                        wake();
+                    }
+                }
+            });
+            match worker {
+                Ok(_) => Some(BackgroundFonts { requests, requested: std::sync::Mutex::default() }),
+                Err(err) => {
+                    log::warn!("couldn't start the system font worker: {err}");
+                    None
+                }
+            }
+        });
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn background_fonts(&self) -> Option<&BackgroundFonts> {
+        self.background_fonts.get().and_then(Option::as_ref)
+    }
+
+    /// Whether the desktop is still waiting for an initial catalog of installed fonts.
+    pub fn system_font_scan_pending(&self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        return self.background_fonts().is_some() && self.cataloged.get().is_none();
+        #[cfg(target_arch = "wasm32")]
+        false
+    }
+
+    /// Lay out final output with the installed fonts even if the editor is still loading them.
+    pub fn with_complete_system_fonts<T>(&self, layout: impl FnOnce() -> T) -> T {
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.background_fonts().is_some() {
+            self.cataloged.wait();
+            struct Restore(bool);
+            impl Drop for Restore {
+                fn drop(&mut self) {
+                    COMPLETE_SYSTEM_FONTS.set(self.0);
+                }
+            }
+            let _restore = Restore(COMPLETE_SYSTEM_FONTS.replace(true));
+            return layout();
+        }
+        layout()
+    }
+
+    pub(crate) fn requires_complete_system_fonts(&self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        return self.background_fonts().is_some() && COMPLETE_SYSTEM_FONTS.get();
+        #[cfg(target_arch = "wasm32")]
+        false
     }
 
     /// Scan the font folders again (fonts installed or removed since), cataloging the faces
@@ -182,11 +275,20 @@ impl FontDb {
         // The first scan, or a rescan once it is done (never both at once).
         let mut first = None;
         self.cataloged.get_or_init(|| first = Some(self.scan_font_dirs()));
-        first.unwrap_or_else(|| self.scan_font_dirs())
+        let count = first.unwrap_or_else(|| self.scan_font_dirs());
+        if let Some(background) = self.background_fonts() {
+            background.requested.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clear();
+            self.generation.fetch_add(1, Ordering::AcqRel);
+        }
+        count
     }
 
     #[cfg(not(target_arch = "wasm32"))]
     fn scan_font_dirs(&self) -> usize {
+        #[cfg(test)]
+        if let Some(hook) = self.before_catalog_scan.lock().unwrap().take() {
+            hook();
+        }
         let mut found = Vec::new();
         let mut stack = self.font_dirs.clone();
         // Each folder once, however links lead back to it.
@@ -238,31 +340,51 @@ impl FontDb {
         n
     }
 
-    /// Load the files of the installed `family`: the whole typographic family, also when asked for
-    /// by a legacy name ("Roboto Light" loads Roboto), so a family never loads with only some of
-    /// its styles. Returns whether any face was added.
+    /// Load the whole installed family, including when it is requested by a legacy name.
+    /// Desktop lookups queue the files. Final output and glyph fallback selection wait for them.
     #[cfg(not(target_arch = "wasm32"))]
-    pub(super) fn load_cataloged(&self, family: &str) -> bool {
-        let _loading = self.loading.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        // Another lookup may have loaded it while this one waited.
-        if self.is_loaded(family) {
-            return true;
-        }
+    pub(super) fn load_cataloged(&self, family: &str, wait: bool) {
         let paths = self.family_paths(family);
+        if paths.is_empty() {
+            return;
+        }
+        let Some(background) = self.background_fonts() else {
+            let _loading = self.loading.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            if !self.is_loaded(family) {
+                self.load_family_files(paths);
+            }
+            return;
+        };
+        // Send under the request lock so a waiter joins behind any in-flight load of these files.
+        let mut requested = background.requested.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let paths = if requested.insert(paths.clone()) { paths } else { Vec::new() };
+        if wait {
+            let (finished, done) = std::sync::mpsc::channel();
+            let sent = background.requests.send(FamilyLoad { paths, finished: Some(finished) });
+            drop(requested);
+            if sent.is_ok() {
+                let _ = done.recv();
+            }
+        } else if !paths.is_empty() {
+            let _ = background.requests.send(FamilyLoad { paths, finished: None });
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn load_family_files(&self, paths: FamilyPaths) {
         let files = paths.iter().filter_map(|p| std::fs::read(p).ok()).map(|b| (b, None)).collect();
-        let added = self.add_fonts(files) > 0;
+        self.add_fonts(files);
         // The fallback searches' index: these files are loaded fonts now.
         let mut index = self.coverage.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         for file in index.files.iter_mut().filter(|f| paths.contains(&f.path)) {
             file.used = true;
         }
         index.loaded.extend(paths);
-        added
     }
 
     /// The cataloged files holding `family`'s faces (by typographic, legacy or full name), sorted.
     #[cfg(not(target_arch = "wasm32"))]
-    pub(super) fn family_paths(&self, family: &str) -> Vec<std::path::PathBuf> {
+    pub(super) fn family_paths(&self, family: &str) -> FamilyPaths {
         let cat = self.read_catalog();
         let families: Vec<&str> = cat
             .iter()

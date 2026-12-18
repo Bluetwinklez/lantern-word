@@ -147,6 +147,47 @@ fn a_background_scan_serves_the_first_lookup() {
     assert_eq!(db.load_system_fonts(), 2, "a rescan catalogs the two faces again");
 }
 
+#[test]
+fn first_family_lookup_does_not_scan_synchronously() {
+    use std::sync::mpsc::channel;
+    use std::time::Duration;
+
+    let db: &'static FontDb = Box::leak(Box::new(FontDb::with_font_dirs(vec![font_dir("background-lookup")])));
+    let timeout = Duration::from_secs(10);
+    let (scanning, scan_started) = channel();
+    let (finish_scan, scan_release) = channel();
+    *db.before_catalog_scan.lock().unwrap() = Some(Box::new(move || {
+        scanning.send(std::thread::current().id()).unwrap();
+        scan_release.recv_timeout(timeout).unwrap();
+    }));
+
+    let (changed, published) = channel();
+    let (start_loads, load_release) = channel();
+    db.start_background_font_loading(move || {
+        changed.send(db.generation()).unwrap();
+        if db.generation() == 1 {
+            load_release.recv_timeout(timeout).unwrap();
+        }
+    });
+
+    assert_ne!(scan_started.recv_timeout(timeout).unwrap(), std::thread::current().id());
+    assert!(db.system_font_scan_pending());
+    assert_eq!(db.face(FAMILY, "Bold").family, FALLBACK_FAMILY);
+    assert_eq!(db.catalog_gen.load(Ordering::Acquire), 0);
+    finish_scan.send(()).unwrap();
+
+    assert_eq!(published.recv_timeout(timeout).unwrap(), 1);
+    assert!(db.has_family(FAMILY));
+    assert_eq!(db.face(FAMILY, "Bold").family, FALLBACK_FAMILY);
+    assert!(!db.is_loaded(FAMILY));
+    start_loads.send(()).unwrap();
+
+    assert_eq!(published.recv_timeout(timeout).unwrap(), 2);
+    assert_eq!(db.face(FAMILY, "Bold").family, FAMILY);
+    assert_eq!(db.face(FAMILY, "Bold").style, "Bold");
+    assert_eq!(db.face(FAMILY, "Regular").style, "Regular");
+}
+
 #[cfg(unix)]
 #[test]
 fn a_link_back_to_a_parent_folder_ends_the_scan() {

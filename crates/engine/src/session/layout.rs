@@ -27,7 +27,8 @@ impl Session {
 
     /// Most recently computed layout for the current document revision, if any.
     pub(crate) fn cached_layout(&self) -> Option<&DocLayout> {
-        self.layout.iter().flatten().find(|e| e.0.0 == self.rev).map(|e| &*e.5)
+        let fonts = lantern_word_fonts::FontDb::global_background_generation();
+        self.layout.iter().flatten().find(|e| e.0.0 == self.rev && e.0.2 == fonts).map(|e| &*e.5)
     }
 
     fn revision_layout_options(&self) -> LayoutOptions {
@@ -68,7 +69,7 @@ impl Session {
         let shown = (self.view.marks || self.prefs.marks.hidden, self.view.field_codes);
         // A dictionary or Language pack installed, removed or edited (in this document's window or
         // any other) proofs it again, open or parked.
-        let rev = (self.rev, lantern_word_proof::dictionary_generation());
+        let rev = (self.rev, lantern_word_proof::dictionary_generation(), lantern_word_fonts::FontDb::global_background_generation());
         let (proofing, numeral) = (self.view.proofing, self.view.numeral);
         let fits = |e: &Option<LayoutEntry>| {
             e.as_ref().is_some_and(|(r, w, h, m, sp, _, pf, o, hd, n, t, sh)| {
@@ -244,7 +245,8 @@ impl Session {
             bookmark_error: crate::locale::bookmark_error(),
             ..Default::default()
         };
-        Arc::new(lantern_word_layout::layout(doc, &mut LayoutCache::new(), &opts))
+        lantern_word_fonts::FontDb::global()
+            .with_complete_system_fonts(|| Arc::new(lantern_word_layout::layout(doc, &mut LayoutCache::new(), &opts)))
     }
 
     /// How wide a picture put in at `pos` may be, as Word fits an inserted or pasted picture

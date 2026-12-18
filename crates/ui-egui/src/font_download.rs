@@ -120,6 +120,10 @@ pub(crate) fn tick(app: &mut WordApp) {
     if !app.font_notices || app.font_notice_seen.contains(&id) || !app.dialog_host.is_empty() || app.ui.backstage {
         return;
     }
+    let db = lantern_word_fonts::FontDb::global();
+    if db.system_font_scan_pending() || db.generation() != app.font_generation {
+        return;
+    }
     remember(app, id);
     // A new document has no file: its fonts are Lantern Word's choice, not a document's from elsewhere.
     if !app.ui.font_download_notice || app.session.path.is_none() {

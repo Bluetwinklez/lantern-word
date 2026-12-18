@@ -99,7 +99,7 @@ impl FontDb {
         {
             let enabled = self.sys.lock().unwrap_or_else(std::sync::PoisonError::into_inner).enabled;
             if enabled && self.family_maps(FAMILY, c) {
-                self.load_cataloged(FAMILY);
+                self.load_cataloged(FAMILY, true);
             }
         }
         find()
@@ -127,7 +127,7 @@ impl FontDb {
             {
                 let enabled = self.sys.lock().unwrap_or_else(std::sync::PoisonError::into_inner).enabled;
                 if enabled && !self.is_loaded(family) && BALLOT_BOXES.iter().all(|b| self.family_maps(family, *b)) {
-                    self.load_cataloged(family);
+                    self.load_cataloged(family, true);
                     if let Some(face) = self.find(family, "Regular").filter(all) {
                         return Some((face, n));
                     }
@@ -443,7 +443,7 @@ impl FontDb {
     /// before a matching installed candidate is checked, #5672).
     #[cfg(not(target_arch = "wasm32"))]
     fn system_fallback_matching(&self, c: char, style: Option<(u32, bool)>) -> bool {
-        if c.is_control() || c.is_whitespace() {
+        if c.is_control() || c.is_whitespace() || self.system_font_scan_pending() {
             return false;
         }
         {
@@ -471,7 +471,7 @@ impl FontDb {
             if !self.sys.lock().unwrap_or_else(std::sync::PoisonError::into_inner).tried.insert(fam) {
                 continue;
             }
-            self.load_cataloged(fam);
+            self.load_cataloged(fam, true);
             if covered(self) {
                 return true;
             }

@@ -10,7 +10,8 @@ impl FontDb {
     /// Resolve a family + style to a face, falling back to the closest style of the family, then to
     /// Source Sans 3 Regular. `family` is a typographic family ("Roboto") or a face's legacy family
     /// name ("Roboto Light", whose styles are Light and Light Italic). Installed system fonts are
-    /// found by name whatever ran before. An exact full or PostScript name selects its face.
+    /// found by name once available. On the desktop the requested family may still be loading.
+    /// An exact full or PostScript name selects its face.
     pub fn face(&self, family: &str, style: &str) -> Arc<FontFace> {
         if let Some(f) = self.find(family, style) {
             return f;
@@ -18,7 +19,7 @@ impl FontDb {
         // Look again even when this load added nothing: another thread may have just loaded it.
         #[cfg(not(target_arch = "wasm32"))]
         {
-            self.load_cataloged(family);
+            self.load_cataloged(family, self.requires_complete_system_fonts());
             if let Some(f) = self.find(family, style) {
                 return f;
             }
@@ -30,7 +31,7 @@ impl FontDb {
             }
             #[cfg(not(target_arch = "wasm32"))]
             {
-                self.load_cataloged(&en);
+                self.load_cataloged(&en, self.requires_complete_system_fonts());
                 if let Some(f) = self.find(&en, style) {
                     return f;
                 }
