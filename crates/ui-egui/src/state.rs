@@ -54,5 +54,20 @@ impl AutoSaveBlock {
 /// AutoSave writes only these formats.
 pub fn keeps_everything(name: &str) -> bool {
     let ext = std::path::Path::new(name).extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
-    matches!(ext.as_str(), lantern_word_engine::io::NATIVE_EXT | "docx" | "docm" | "dotx" | "dotm" | "odt" | "ott" | "fodt" | "rtf" | "json" | "xml")
+    matches!(ext.as_str(), lantern_word_engine::io::NATIVE_EXT | "docx" | "docm" | "dotx" | "dotm" | "json")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::keeps_everything;
+
+    #[test]
+    fn keeps_everything_matches_only_native_json_and_ooxml() {
+        for ext in ["lword", "LWORD", "json", "wcraft.json", "docx", "docm", "dotx", "dotm"] {
+            assert!(keeps_everything(&format!("doc.{ext}")), "{ext} should keep everything");
+        }
+        for ext in ["rtf", "odt", "ott", "fodt", "xml", "txt", "md", "html", "pdf"] {
+            assert!(!keeps_everything(&format!("doc.{ext}")), "{ext} should be treated as a copy");
+        }
+    }
 }

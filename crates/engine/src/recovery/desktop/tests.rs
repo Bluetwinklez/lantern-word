@@ -154,6 +154,34 @@ fn finish_recovery_does_not_discard_a_previous_document_s_copy_after_switching()
 }
 
 #[test]
+fn save_to_lossy_format_keeps_dirty_and_recovery_copy() {
+    let profile = Temp::new();
+    let files = Temp::new();
+    let mut s = session(&profile.0);
+    s.run("document.setText", &json!({"text": "Draft with formatting"})).unwrap();
+    save_now(&mut s);
+    assert_eq!(records(&profile.0).len(), 1, "a recovery copy exists for the dirty document");
+
+    for ext in ["rtf", "odt", "ott", "fodt", "xml"] {
+        let copy_path = files.0.join(format!("copy.{ext}"));
+        s.run("file.save", &json!({"path": copy_path.to_string_lossy()})).unwrap();
+        assert!(copy_path.exists(), "copy .{ext} should be written");
+        assert!(s.dirty, "saving to .{ext} must keep the document dirty");
+        assert!(s.path.is_none(), "saving to .{ext} must not adopt the path");
+        s.recovery_tick();
+        settle(&mut s);
+        assert_eq!(records(&profile.0).len(), 1, "saving to .{ext} must keep the recovery copy");
+    }
+
+    let native_path = files.0.join("saved.lword");
+    s.run("file.save", &json!({"path": native_path.to_string_lossy()})).unwrap();
+    assert!(!s.dirty, "saving to .lword clears dirty");
+    assert_eq!(s.path.as_deref(), Some(native_path.as_path()));
+    s.finish_recovery();
+    assert!(records(&profile.0).is_empty(), "lossless save discards the recovery copy");
+}
+
+#[test]
 fn recovery_commands_only_address_known_profile_records() {
     use crate::file_access::{AutomationRoots, confine};
     let profile = Temp::new();

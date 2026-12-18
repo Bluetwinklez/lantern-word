@@ -600,7 +600,7 @@ fn plan_save(s: &mut Session, v: &Value, path: PathBuf, as_copy: bool, check_dis
     let markdown_to_markdown = super::md_source::is_markdown_file(&path) && s.path.as_deref().is_some_and(super::md_source::is_markdown_file);
     let adopts_path = !as_copy && (own_file
         || markdown_to_markdown
-        || [crate::io::NATIVE_EXT, "docx", "docm", "dotx", "dotm", "odt", "ott", "fodt", "rtf", "json", "xml"].contains(&ext.as_str()));
+        || [crate::io::NATIVE_EXT, "docx", "docm", "dotx", "dotm", "json"].contains(&ext.as_str()));
     let metric_font_notices = p::bool(v, "metricFontNotices") == Some(true)
         && path.to_string_lossy().to_ascii_lowercase().ends_with(".pdf");
     Ok(SavePlan {
