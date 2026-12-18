@@ -1037,3 +1037,43 @@ fn validate_preserves_a_non_unicode_path_without_creating_a_file() {
     assert!(parsed.as_deref().unwrap().to_str().is_none());
     assert_eq!(run(&raw), Err(Failure::Status(3)), "native path reaches I/O handling");
 }
+
+#[test]
+fn validate_accepts_valid_lword_and_json_and_rejects_corrupt_native_files() {
+    let dir = std::env::temp_dir().join(format!("wc-cli-validate-native-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+
+    let lword = dir.join("valid.lword");
+    let json = dir.join("valid.json");
+    let wcraft = dir.join("legacy.wcraft.json");
+    run(&args(&[
+        "run",
+        "--template",
+        "sample",
+        "--save",
+        &lword.to_string_lossy(),
+        "--save",
+        &json.to_string_lossy(),
+        "--save",
+        &wcraft.to_string_lossy(),
+    ]))
+    .unwrap();
+
+    assert_eq!(run(&args(&["validate", &lword.to_string_lossy()])), Ok(()));
+    assert_eq!(run(&args(&["validate", "--json", &lword.to_string_lossy()])), Ok(()));
+    assert_eq!(run(&args(&["validate", &json.to_string_lossy()])), Ok(()));
+    assert_eq!(run(&args(&["validate", &wcraft.to_string_lossy()])), Ok(()));
+
+    let corrupt_lword = dir.join("corrupt.lword");
+    std::fs::write(&corrupt_lword, b"LANTERN-WORD/1\n{not json").unwrap();
+    assert_eq!(run(&args(&["validate", &corrupt_lword.to_string_lossy()])), Err(Failure::Status(1)));
+    let report = validate_native_path(&corrupt_lword).unwrap();
+    assert_eq!(report.verdict, lantern_word_validate::Verdict::Fail);
+    assert_eq!(report.findings[0].rule, "NATIVE-FORMAT");
+
+    let missing_lword = dir.join("missing.lword");
+    assert_eq!(run(&args(&["validate", &missing_lword.to_string_lossy()])), Err(Failure::Status(3)));
+
+    let _ = std::fs::remove_dir_all(dir);
+}

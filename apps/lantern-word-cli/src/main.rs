@@ -1155,6 +1155,39 @@ fn parity_markdown(p: &Value) -> String {
     s
 }
 
+/// Whether `path` has a native Lantern Word extension (`.lword`, `.json`, `.wcraft.json`).
+fn is_native_path(path: &Path) -> bool {
+    path.extension()
+        .and_then(OsStr::to_str)
+        .is_some_and(|ext| ext.eq_ignore_ascii_case(lantern_word_engine::io::NATIVE_EXT) || ext.eq_ignore_ascii_case("json"))
+}
+
+/// Validate a native `.lword` or `.json` document using the native reader.
+fn validate_native_path(path: &Path) -> Result<lantern_word_validate::Report, String> {
+    let bytes = lantern_word_engine::io::read_document(path)?;
+    let name = path.to_string_lossy();
+    match lantern_word_engine::io::open_bytes(&name, &bytes) {
+        Ok(_) => Ok(lantern_word_validate::Report {
+            verdict: lantern_word_validate::Verdict::Pass,
+            findings: Vec::new(),
+            coverage_notes: Vec::new(),
+            checks_run: vec!["NATIVE-FORMAT"],
+        }),
+        Err(message) => Ok(lantern_word_validate::Report {
+            verdict: lantern_word_validate::Verdict::Fail,
+            findings: vec![lantern_word_validate::Finding {
+                rule: "NATIVE-FORMAT",
+                severity: lantern_word_validate::Severity::Corrupt,
+                evidence: lantern_word_validate::Evidence::ByConstruction,
+                part: None,
+                message,
+            }],
+            coverage_notes: Vec::new(),
+            checks_run: vec!["NATIVE-FORMAT"],
+        }),
+    }
+}
+
 /// `validate`: exactly one positional path (batch mode does not exist yet, so a surplus operand is
 /// a usage error rather than a silently ignored second file). `file` is the preserved operand, so a
 /// file name that is not valid Unicode still reaches the validator.
@@ -1169,11 +1202,21 @@ fn run_validate(file: Option<&Path>, rest: &[String]) -> Result<(), Failure> {
         return Err(Failure::Status(3));
     }
     let path = file.unwrap_or_else(|| Path::new(paths[0]));
-    let report = match lantern_word_validate::validate_path(path) {
-        Ok(report) => report,
-        Err(e) => {
-            eprintln!("lantern-word-cli: {}: {e}", path.display());
-            return Err(Failure::Status(3));
+    let report = if is_native_path(path) {
+        match validate_native_path(path) {
+            Ok(report) => report,
+            Err(e) => {
+                eprintln!("lantern-word-cli: {}", escape_text(&e, false));
+                return Err(Failure::Status(3));
+            }
+        }
+    } else {
+        match lantern_word_validate::validate_path(path) {
+            Ok(report) => report,
+            Err(e) => {
+                eprintln!("lantern-word-cli: {}: {e}", path.display());
+                return Err(Failure::Status(3));
+            }
         }
     };
     let written = if rest.iter().any(|a| a == "--json") {
