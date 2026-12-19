@@ -5,6 +5,9 @@
 use lantern::theme::{ModeChoice, MotionChoice};
 use lantern::ui::runtime::env::Scale;
 
+mod contrast;
+pub(crate) use contrast::{apply_high_contrast, paint_focus_ring, system_high_contrast};
+
 /// The interface theme setting (File › Options › General, View › Interface Theme): a fixed light or
 /// dark palette, or `System`, which follows the OS light/dark appearance live (#115). Dark page
 /// (View › Switch Modes) is separate: it changes how pages are drawn, never the interface (#312).

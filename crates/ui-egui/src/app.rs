@@ -511,6 +511,10 @@ impl WordApp {
         let moved = |app: &WordApp| app.windows.shown() != window || (app.windows.document_tabs() && app.shown_document != document);
         let t0 = monotonic_ms();
         let ctx = ui.ctx().clone();
+        let high_contrast = theme::system_high_contrast(&ctx);
+        if high_contrast {
+            theme::apply_high_contrast(ui.visuals_mut());
+        }
         self.escape_free = self.dialog_host.is_empty()
             && !self.ui.backstage
             && !self.keytips_active
@@ -528,6 +532,11 @@ impl WordApp {
         // Last in the pass: the Escape that nothing in the window took.
         if !moved(self) {
             crate::keys::window_cancel(self, &ctx);
+        }
+        // The document already has a contrast-aware caret. Outline focused interface controls
+        // after drawing the overlays so controls inside popups and dialogs are included.
+        if high_contrast && !moved(self) && !self.canvas.focused(&ctx) {
+            theme::paint_focus_ring(&ctx, ui.visuals().dark_mode);
         }
         if !moved(self) {
             self.frame_ms = monotonic_ms() - t0;

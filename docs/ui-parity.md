@@ -85,6 +85,11 @@ The Language dialog reads effective character formatting, including document def
 
 The `table.sort` command requires an explicit `column` to be a non-negative JSON integer naming a column in the table, indexed from 0 (#5531). Omitting it still sorts by column 0. Invalid selectors return an error before changing rows or history; the Sort dialog and collation rules are unchanged.
 
+When the system appearance reader reports high contrast, Word increases interface contrast and
+draws a two-tone outline around the focused control. Check focus through the ribbon, menus,
+and dialogs after changing the system setting. Native high-contrast and browser forced-colors
+checks, along with manual VoiceOver and Orca passes, are pending (M16).
+
 ## Screen paper colors (#3398)
 
 File › Options › General › Screen paper color selects Document background (the default),
