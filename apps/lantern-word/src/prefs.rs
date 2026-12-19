@@ -160,13 +160,9 @@ pub fn load_user_dictionary(session: &mut lantern_word_engine::Session, settings
 }
 
 /// Fonts the user added (#582) live in `fonts` in the settings folder: load them, and store fonts
-/// added later there. Runs without preferences neither read nor keep them.
-pub fn load_user_fonts() {
-    if !enabled() {
-        return;
-    }
-    let Some(dir) = lantern_word_control_key::settings_dir().map(|d| d.join("fonts")) else { return };
-    let (loaded, skipped) = lantern_word_fonts::FontDb::global().load_user_fonts(&dir);
+/// added later there. The desktop calls this after its first frame when preferences are enabled.
+pub fn load_user_fonts(db: &lantern_word_fonts::FontDb, dir: &Path) {
+    let (loaded, skipped) = db.load_user_fonts(dir);
     if !loaded.is_empty() || !skipped.is_empty() {
         log::info!("user fonts: {} loaded, {} skipped from {}", loaded.len(), skipped.len(), dir.display());
     }

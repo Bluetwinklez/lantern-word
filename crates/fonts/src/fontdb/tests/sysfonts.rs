@@ -148,6 +148,23 @@ fn a_background_scan_serves_the_first_lookup() {
 }
 
 #[test]
+fn desktop_first_frame_leaves_bundled_faces_unparsed() {
+    let db = FontDb::with_faces(Some(Vec::new()), Vec::new(), true);
+    assert_eq!(db.face(crate::DEFAULT_FAMILY, "Regular").family, FALLBACK_FAMILY);
+    assert!(db.read_faces().is_empty());
+    assert!(db.desktop_bundled.get().is_none());
+    assert!(db.system_font_scan_pending());
+    assert!(db.cataloged.get().is_none());
+
+    db.load_desktop_bundled_fonts();
+    assert_eq!(db.face(crate::DEFAULT_FAMILY, "Regular").family, crate::DEFAULT_FAMILY);
+    let generation = db.generation();
+    assert!(generation > 0);
+    db.load_desktop_bundled_fonts();
+    assert_eq!(db.generation(), generation);
+}
+
+#[test]
 fn first_family_lookup_does_not_scan_synchronously() {
     use std::sync::mpsc::channel;
     use std::time::Duration;

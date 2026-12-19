@@ -368,6 +368,26 @@ fn user_fonts_are_stored_loaded_and_removed() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn a_stored_user_font_keeps_priority_over_an_early_document_font() {
+    let dir = temp_dir("desktop-startup");
+    std::fs::create_dir_all(&dir).unwrap();
+    let bytes = renamed("SourceSans3-Regular.ttf", FAMILY);
+    std::fs::write(dir.join("stored.ttf"), &bytes).unwrap();
+    let db = FontDb::with_faces(Some(Vec::new()), Vec::new(), true);
+    assert_eq!(db.add_document_fonts(vec![(bytes, FAMILY.to_string())]), 1);
+    let embedded = db.face(FAMILY, "Regular").id();
+
+    let (loaded, skipped) = db.load_user_fonts(&dir);
+    assert!(skipped.is_empty(), "{skipped:?}");
+    assert_eq!(loaded.len(), 1);
+    assert_ne!(db.face(FAMILY, "Regular").id(), embedded);
+    assert_eq!(db.remove_user_font(FAMILY).unwrap().len(), 1);
+    assert!(!db.is_loaded(FAMILY));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 /// The messages logged while this test binary runs.
 fn logged() -> &'static std::sync::Mutex<Vec<String>> {
     static LOG: std::sync::OnceLock<std::sync::Mutex<Vec<String>>> = std::sync::OnceLock::new();

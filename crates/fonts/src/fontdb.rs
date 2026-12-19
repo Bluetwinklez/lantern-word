@@ -110,14 +110,19 @@ pub struct FontDb {
     user: RwLock<user::UserFonts>,
     /// Bumped when fonts available to callers change ([`FontDb::generation`]).
     generation: AtomicU64,
-    /// The folders the system font scan reads (the platform's font folders for [`FontDb::global`]).
+    /// The folders the system font scan reads. `None` discovers the desktop folders at scan time.
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
-    font_dirs: Vec<std::path::PathBuf>,
+    font_dirs: Option<Vec<std::path::PathBuf>>,
     /// Set once the font folders have been scanned. Headless lookups wait for the first scan.
     #[cfg(not(target_arch = "wasm32"))]
     cataloged: std::sync::OnceLock<()>,
     #[cfg(not(target_arch = "wasm32"))]
     background_fonts: std::sync::OnceLock<Option<catalog::BackgroundFonts>>,
+    /// Desktop startup lookups use available faces without starting a synchronous system scan.
+    #[cfg(not(target_arch = "wasm32"))]
+    desktop_starting: std::sync::atomic::AtomicBool,
+    #[cfg(not(target_arch = "wasm32"))]
+    desktop_bundled: std::sync::OnceLock<()>,
     #[cfg(all(test, not(target_arch = "wasm32")))]
     before_catalog_scan: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     /// Held while an installed family's files load, so two lookups don't load it twice.
@@ -148,12 +153,20 @@ impl FontDb {
     /// Arabic, so Arabic and Persian text draws without system fonts (#1652) (all empty without
     /// `LANTERN_FONTS_DIR`), whose system font scan reads `font_dirs`.
     pub fn with_font_dirs(font_dirs: Vec<std::path::PathBuf>) -> Self {
+        Self::with_static_fonts(font_dirs, Self::static_fonts())
+    }
+
+    fn static_fonts() -> impl Iterator<Item = &'static [u8]> {
         let others = crate::LANTERN_FONTS.iter().filter(|f| !f.scripts.contains(&"Jpan"));
         let lantern = crate::japanese_document_fonts().into_iter().chain(others).map(|f| f.bytes);
-        Self::with_static_fonts(font_dirs, BUNDLED.iter().copied().chain(lantern))
+        BUNDLED.iter().copied().chain(lantern)
     }
 
     fn with_static_fonts(font_dirs: Vec<std::path::PathBuf>, fonts: impl Iterator<Item = &'static [u8]>) -> Self {
+        Self::with_faces(Some(font_dirs), Self::parse_static_faces(fonts), false)
+    }
+
+    fn parse_static_faces(fonts: impl Iterator<Item = &'static [u8]>) -> Vec<Arc<FontFace>> {
         let mut faces = Vec::new();
         for data in fonts {
             for f in enumerate_faces(data, MAX_FILE_FACES) {
@@ -163,6 +176,12 @@ impl FontDb {
                 }
             }
         }
+        faces
+    }
+
+    fn with_faces(font_dirs: Option<Vec<std::path::PathBuf>>, faces: Vec<Arc<FontFace>>, desktop_starting: bool) -> Self {
+        #[cfg(target_arch = "wasm32")]
+        let _ = desktop_starting;
         Self {
             faces: RwLock::new(faces),
             outlines: Mutex::new(BoundedCache::new(face::OUTLINE_CACHE_MAX)),
@@ -188,6 +207,10 @@ impl FontDb {
             cataloged: std::sync::OnceLock::new(),
             #[cfg(not(target_arch = "wasm32"))]
             background_fonts: std::sync::OnceLock::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            desktop_starting: std::sync::atomic::AtomicBool::new(desktop_starting),
+            #[cfg(not(target_arch = "wasm32"))]
+            desktop_bundled: std::sync::OnceLock::new(),
             #[cfg(all(test, not(target_arch = "wasm32")))]
             before_catalog_scan: Mutex::new(None),
             #[cfg(not(target_arch = "wasm32"))]
@@ -226,10 +249,36 @@ impl FontDb {
         GLOBAL.get_or_init(|| FontDb::with_font_dirs(system_font_dirs()))
     }
 
+    /// Set up the desktop database before the first layout. The normal face lookup can use
+    /// its last-resort face immediately. The rest of the bundled set is loaded after the first
+    /// frame, before stored user fonts and the system catalog.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn prepare_desktop_startup() {
+        GLOBAL.get_or_init(|| Self::with_faces(None, Vec::new(), true));
+    }
+
+    /// Materialize the bundled set once, before the desktop loads its stored user fonts.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn load_desktop_bundled_fonts(&self) {
+        if self.desktop_starting.load(Ordering::Acquire) {
+            self.desktop_bundled.get_or_init(|| {
+                let mut bundled = Self::parse_static_faces(Self::static_fonts());
+                let key = |f: &FontFace| (f.family.to_ascii_lowercase(), f.style.to_ascii_lowercase());
+                let bundled_keys: std::collections::HashSet<_> = bundled.iter().map(|f| key(f)).collect();
+                let mut faces = self.faces.write().unwrap_or_else(std::sync::PoisonError::into_inner);
+                // An opening document can already have supplied embedded faces. Keep the same
+                // precedence as when the bundled set was present before the document opened.
+                bundled.extend(faces.drain(..).filter(|f| !bundled_keys.contains(&key(f))));
+                *faces = bundled;
+                self.generation.fetch_add(1, Ordering::AcqRel);
+            });
+        }
+    }
+
     /// The generation used to invalidate layouts when the desktop worker publishes fonts.
     pub fn global_background_generation() -> u64 {
         #[cfg(not(target_arch = "wasm32"))]
-        return GLOBAL.get().filter(|db| db.background_fonts().is_some()).map_or(0, Self::generation);
+        return GLOBAL.get().filter(|db| db.desktop_bundled.get().is_some() || db.background_fonts().is_some()).map_or(0, Self::generation);
         #[cfg(target_arch = "wasm32")]
         0
     }
@@ -261,7 +310,7 @@ impl FontDb {
     /// worker finishes the first scan.
     #[cfg(not(target_arch = "wasm32"))]
     fn read_catalog(&self) -> std::sync::RwLockReadGuard<'_, Vec<CatalogEntry>> {
-        if self.background_fonts().is_none() {
+        if !self.desktop_starting.load(Ordering::Acquire) && self.background_fonts().is_none() {
             self.ensure_catalog();
         }
         self.catalog.read().unwrap_or_else(std::sync::PoisonError::into_inner)

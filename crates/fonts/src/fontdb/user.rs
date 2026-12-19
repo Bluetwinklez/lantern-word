@@ -443,6 +443,8 @@ impl FontDb {
     /// available are skipped (the bundled baseline is never replaced). With a user font folder the
     /// font is stored there too, for the next start.
     pub fn install_font(&self, name: &str, bytes: &[u8]) -> Result<Installed, UserFontError> {
+        #[cfg(not(target_arch = "wasm32"))]
+        self.load_desktop_bundled_fonts();
         let sfnt = decode_font_file(bytes)?;
         let mut font = self.add_user_faces(name, sfnt.clone(), None)?;
         let warning = match self.user_font_dir() {
@@ -532,13 +534,32 @@ impl FontDb {
         let mut user = self.write_user();
         // Unique among the user fonts (the folder is checked when writing).
         let file = unique_name(&file, |n| user.fonts.iter().any(|f| f.file.eq_ignore_ascii_case(n)));
+        // Before deferred startup, a document may already have supplied a face. Stored user
+        // fonts used to arrive first, so they keep priority over those early document faces.
+        #[cfg(not(target_arch = "wasm32"))]
+        let replace_early_document = path.is_some() && self.desktop_starting.load(Ordering::Acquire);
+        #[cfg(target_arch = "wasm32")]
+        let replace_early_document = false;
+        let same_style = |f: &super::FontFace, g: &super::FontFace| {
+            f.family.eq_ignore_ascii_case(&g.family) && f.style.eq_ignore_ascii_case(&g.style)
+        };
         let added: Vec<Arc<super::FontFace>> = {
             let mut faces = self.faces.write().unwrap_or_else(|e| e.into_inner());
             let fresh: Vec<_> = new
                 .iter()
-                .filter(|f| !faces.iter().any(|g| g.family.eq_ignore_ascii_case(&f.family) && g.style.eq_ignore_ascii_case(&f.style)))
+                .filter(|f| {
+                    !faces.iter().any(|g| {
+                        same_style(f, g)
+                            && (!replace_early_document
+                                || matches!(&g.bytes, FontBytes::Static(_))
+                                || user.fonts.iter().any(|u| u.face_ids.contains(&g.id)))
+                    })
+                })
                 .cloned()
                 .collect();
+            if replace_early_document {
+                faces.retain(|g| !fresh.iter().any(|f| same_style(f, g)));
+            }
             faces.extend(fresh.iter().cloned());
             fresh
         };
@@ -601,6 +622,8 @@ impl FontDb {
     /// made when the first font is stored. Returns the fonts loaded and the files skipped (with
     /// why).
     pub fn load_user_fonts(&self, dir: &Path) -> (Vec<UserFont>, Vec<(String, String)>) {
+        #[cfg(not(target_arch = "wasm32"))]
+        self.load_desktop_bundled_fonts();
         self.write_user().dir = Some(dir.to_path_buf());
         let mut loaded = Vec::new();
         let mut skipped = Vec::new();

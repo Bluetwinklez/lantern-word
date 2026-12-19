@@ -53,6 +53,8 @@ use lantern_word_engine::Session;
 // PLAN: assumed `lantern_word_ui_egui::prefs` is `pub mod prefs` (sh.A12, shell-w13); app-hub's list names the module without its visibility.
 use lantern_word_ui_egui::{Services, WordApp, prefs::Prefs};
 
+type StartupWork = Box<dyn FnOnce(&mut WordApp, &SharedSettings<Prefs>, &egui::Context)>;
+
 /// The app, the file dialogs it asked for, what the OS asked of it, the settings it flushes at
 /// exit, the print spool it waits for at exit and the control server it stops at exit.
 struct App {
@@ -70,6 +72,8 @@ struct App {
     _normal_template_watch: Option<notify::RecommendedWatcher>,
     /// The settings store the app saves through; flushed once the app is done.
     settings: SharedSettings<Prefs>,
+    startup: Option<StartupWork>,
+    first_frame_started: bool,
     /// The print spool, a handle on the one in the app's services: jobs being sent finish first.
     spool: Spool,
     /// The token file `--control` wrote, removed at exit; its server runs in the agent link.
@@ -81,6 +85,12 @@ struct App {
 
 impl App {
     fn before_input(&mut self, ctx: &egui::Context) {
+        // The root input hook runs once per frame, even if egui needs multiple UI passes.
+        if std::mem::replace(&mut self.first_frame_started, true)
+            && let Some(startup) = self.startup.take()
+        {
+            startup(&mut self.app, &self.settings, ctx);
+        }
         #[cfg(target_os = "macos")]
         if let Some(menu) = &mut self.native_menu {
             menu.poll(ctx);
@@ -91,6 +101,11 @@ impl App {
     /// One frame's logic: what the OS asked, the app, its file dialogs, then the root window's close
     /// path. Without `frame` (a test over no window) the dialogs have no parent window.
     fn logic_pass(&mut self, ctx: &egui::Context, frame: Option<&eframe::Frame>) {
+        if self.startup.is_some() {
+            // Even a still Start screen needs a second frame. With a windowless root, the
+            // next input hook still belongs to the root, not to the visible document viewport.
+            ctx.request_repaint_of(egui::ViewportId::ROOT);
+        }
         self.app.logic(ctx);
         #[cfg(target_os = "macos")]
         if let Some(menu) = &mut self.native_menu {
@@ -173,6 +188,20 @@ impl App {
             exit();
         }
     }
+}
+
+fn load_startup_resources(app: &mut WordApp, settings: &SharedSettings<Prefs>, ctx: &egui::Context) {
+    let db = lantern_word_fonts::FontDb::global();
+    if prefs::enabled() {
+        if let Some(dir) = lantern_word_control_key::settings_dir() {
+            prefs::load_user_fonts(db, &dir.join("fonts"));
+        }
+        if let Some(path) = prefs::user_dict_path() {
+            prefs::load_user_dictionary(&mut app.session, settings, path);
+        }
+    }
+    let ctx = ctx.clone();
+    db.start_background_font_loading(move || ctx.request_repaint_of(egui::ViewportId::ROOT));
 }
 
 impl eframe::App for App {
@@ -808,7 +837,6 @@ fn main() -> eframe::Result {
     if let eframe::egui_wgpu::WgpuSetup::CreateNew(setup) = &mut options.wgpu_options.wgpu_setup {
         lantern::gpu::configure(setup);
     }
-    prefs::load_user_fonts();
     // Where the root window was last, kept beside the settings; in memory when preferences are off.
     // The settings open with it: a first run imports the old `ui.json`'s window place into it.
     let mut placement = match settings_dir.as_ref().filter(|_| prefs::enabled()) {
@@ -896,7 +924,7 @@ fn main() -> eframe::Result {
             let ctx = ctx.clone();
             move || ctx.request_repaint()
         };
-        lantern_word_fonts::FontDb::global().start_background_font_loading(wake.clone());
+        lantern_word_fonts::FontDb::prepare_desktop_startup();
         // The interface language: the saved choice, else the system's.
         let lang = lantern_word_ui_egui::i18n::Lang::from_pref(&settings.lock().get().language);
         let (file_service, panels) = FileService::new(Wake::new(wake.clone()));
@@ -931,12 +959,6 @@ fn main() -> eframe::Result {
         let normal_template_watch = normal_store.as_ref().and_then(|store| prefs::watch_normal_template(&store.path, &ctx));
         if let Some(store) = normal_store {
             session.normal_store = Some(store);
-        }
-        // The custom dictionary's words (#40) count as loaded settings.
-        if prefs::enabled()
-            && let Some(path) = prefs::user_dict_path()
-        {
-            prefs::load_user_dictionary(&mut session, &settings, path);
         }
         let spool = Spool::new(host.jobs_shared().clone());
         let mut app = WordApp::new(session, services(spool.clone(), intake, nightly)).with_host(host).with_settings(settings.clone());
@@ -1071,6 +1093,8 @@ fn main() -> eframe::Result {
             drops,
             _normal_template_watch: normal_template_watch,
             settings,
+            startup: Some(Box::new(load_startup_resources)),
+            first_frame_started: false,
             spool,
             control: control_server,
             exit: Some(Box::new(move || {
@@ -1294,6 +1318,8 @@ mod smoke {
                     drops,
                     _normal_template_watch: None,
                     settings,
+                    startup: None,
+                    first_frame_started: false,
                     spool,
                     control: None,
                     exit: None,
@@ -1350,6 +1376,40 @@ mod smoke {
                 .is_some_and(|viewport| viewport.commands.contains(&egui::ViewportCommand::CancelClose));
             !held
         }
+    }
+
+    #[test]
+    fn startup_parses_no_user_font_before_the_first_frame() {
+        let mut run = Run::new();
+        let dir = tempfile::tempdir().unwrap();
+        let mut bytes = lantern_word_fonts::bundled()[0].to_vec();
+        let name_bytes = |s: &str| s.encode_utf16().flat_map(u16::to_be_bytes).collect::<Vec<_>>();
+        let old_name = name_bytes("Source Sans 3");
+        let new_name = name_bytes("Startup Probe");
+        let names: Vec<_> = bytes.windows(old_name.len()).enumerate().filter_map(|(i, name)| (name == old_name.as_slice()).then_some(i)).collect();
+        for i in names {
+            bytes[i..i + old_name.len()].copy_from_slice(&new_name);
+        }
+        std::fs::write(dir.path().join("stored.ttf"), bytes).unwrap();
+        let db = Arc::new(lantern_word_fonts::FontDb::with_font_dirs(Vec::new()));
+        let calls = std::rc::Rc::new(std::cell::Cell::new(0));
+        let probe = calls.clone();
+        let startup_db = db.clone();
+        let path = dir.path().to_path_buf();
+        run.app.startup = Some(Box::new(move |_, _, _| {
+            probe.set(probe.get() + 1);
+            prefs::load_user_fonts(&startup_db, &path);
+        }));
+
+        assert_eq!(calls.get(), 0);
+        run.step(vec![]);
+        assert_eq!(calls.get(), 0, "the first frame must finish before the user font loader runs");
+        assert!(!db.is_loaded("Startup Probe"));
+        run.step(vec![]);
+        assert_eq!(calls.get(), 1);
+        assert!(db.is_loaded("Startup Probe"));
+        run.step(vec![]);
+        assert_eq!(calls.get(), 1);
     }
 
     /// A file dropped on the window opens through the intake; a close of the root window with a

@@ -2,7 +2,7 @@
 use super::Ordering;
 use super::face::{FontBytes, FontFace};
 #[cfg(not(target_arch = "wasm32"))]
-use super::names::{CatalogEntry, file_face_names, style_italic, style_weight};
+use super::names::{CatalogEntry, file_face_names, style_italic, style_weight, system_font_dirs};
 use super::names::{LocalName, MAX_FAMILY_NAME, MAX_FILE_FACES, enumerate_faces, make_face, name_language_matches};
 use super::{Arc, FontDb, HashMap};
 
@@ -194,10 +194,12 @@ impl FontDb {
     }
 
     /// Start the desktop's system font worker. Named lookups can use bundled faces until the
-    /// catalog and requested families are ready. Call before doing any desktop layouts. `wake`
-    /// schedules a frame after the font generation changes.
+    /// catalog and requested families are ready. Call [`Self::prepare_desktop_startup`] before
+    /// desktop layouts that run before the worker starts. `wake` schedules a frame after the
+    /// font generation changes.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn start_background_font_loading(&'static self, wake: impl Fn() + Send + 'static) {
+        self.load_desktop_bundled_fonts();
         self.background_fonts.get_or_init(|| {
             let (requests, work) = std::sync::mpsc::channel::<FamilyLoad>();
             let worker = std::thread::Builder::new().name("system-fonts".into()).spawn(move || {
@@ -228,6 +230,7 @@ impl FontDb {
                 }
             }
         });
+        self.desktop_starting.store(false, Ordering::Release);
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -238,7 +241,7 @@ impl FontDb {
     /// Whether the desktop is still waiting for an initial catalog of installed fonts.
     pub fn system_font_scan_pending(&self) -> bool {
         #[cfg(not(target_arch = "wasm32"))]
-        return self.background_fonts().is_some() && self.cataloged.get().is_none();
+        return (self.desktop_starting.load(Ordering::Acquire) || self.background_fonts().is_some()) && self.cataloged.get().is_none();
         #[cfg(target_arch = "wasm32")]
         false
     }
@@ -290,7 +293,7 @@ impl FontDb {
             hook();
         }
         let mut found = Vec::new();
-        let mut stack = self.font_dirs.clone();
+        let mut stack = self.font_dirs.clone().unwrap_or_else(system_font_dirs);
         // Each folder once, however links lead back to it.
         let mut visited = std::collections::HashSet::new();
         while let Some(d) = stack.pop() {
