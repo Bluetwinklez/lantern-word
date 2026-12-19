@@ -72,6 +72,9 @@ pub const OPEN_EXTS: &[&str] = &[
 pub const SAVE_EXTS: &[&str] =
     &[NATIVE_EXT, "docx", "docm", "dotx", "dotm", "pdf", "txt", "md", "html", "epub", "rtf", "odt", "ott", "fodt", "tex", "png", "xml"];
 
+/// Legacy extensions accepted for explicit saves and omitted from the Save As picker.
+pub const LEGACY_SAVE_EXTS: &[&str] = &["json"];
+
 /// Magic number for ZIP package signatures (used by .docx/.docm/.dotx/.dotm).
 const ZIP_SIG: &[u8] = b"PK\x03\x04";
 /// Magic number for OLE compound document signatures (used by .doc/.dot).

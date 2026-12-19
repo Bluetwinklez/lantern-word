@@ -476,9 +476,7 @@ impl WordApp {
                 };
                 let r = if ext == "png" {
                     self.run("file.exportPng", json!({"path": path}))
-                } else if ext == "pdf" {
-                    self.run("file.exportPdf", json!({"path": path}))
-                } else if matches!(ext.as_str(), "pdfa-1b" | "pdfa-2b" | "pdfua") {
+                } else if matches!(ext.as_str(), "pdf" | "pdfa-1b" | "pdfa-2b" | "pdfua") {
                     let named = crate::print_page::export_name(&path, &ext);
                     if named != path {
                         path = named;

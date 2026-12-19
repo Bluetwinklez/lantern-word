@@ -7112,7 +7112,7 @@ fn hostile_file_params_never_panic() {
         std::fs::write(input.join(&name), &noise).unwrap();
         paths.push(at(&input, &name));
     }
-    paths.extend(crate::io::SAVE_EXTS.iter().map(|ext| at(&output, &format!("new.{ext}"))));
+    paths.extend(crate::io::SAVE_EXTS.iter().chain(crate::io::LEGACY_SAVE_EXTS).map(|ext| at(&output, &format!("new.{ext}"))));
     std::fs::write(input.join("empty"), b"").unwrap();
     std::fs::write(input.join("empty.docx"), b"").unwrap();
     std::fs::write(input.join("good.txt"), "Good text").unwrap();
@@ -18066,6 +18066,18 @@ fn native_lword_accepts_bom_and_crlf_and_reports_newer_versions() {
     // /0 header: unsupported.
     let err_v0 = crate::io::open_bytes("zero.lword", b"LANTERN-WORD/0\n{}").unwrap_err();
     assert!(err_v0.contains("missing or unsupported Lantern Word document header"), "{err_v0}");
+}
+
+#[test]
+fn legacy_save_extensions_write_bare_json() {
+    let doc = lantern_word_doc::Document::from_text("Legacy save content");
+    assert!(crate::io::LEGACY_SAVE_EXTS.contains(&"json"));
+    for ext in crate::io::LEGACY_SAVE_EXTS {
+        let name = format!("legacy.{ext}");
+        let bytes = crate::io::save_bytes(&name, &doc).unwrap();
+        let decoded: lantern_word_doc::Document = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(decoded.plain_text(StoryRef::Body), "Legacy save content");
+    }
 }
 
 #[test]

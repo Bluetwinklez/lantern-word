@@ -430,11 +430,12 @@ pub(crate) fn export_file_ext(format: &str) -> &str {
     }
 }
 
-/// Is `ext` an extension of a document or export type (the Export types, plus the older `.doc`
-/// and `.htm`)? Such an extension on a typed name gives way to the chosen type's; any other
+/// Is `ext` an extension of an export type, a native document, or one of the older formats below?
+/// Such an extension on a typed name gives way to the chosen type's. Any other extension
 /// (`notes.v2`) is part of the name.
 pub(crate) fn is_document_ext(ext: &str) -> bool {
-    ["doc", "htm"].iter().any(|e| e.eq_ignore_ascii_case(ext)) || export_formats_list().iter().any(|&(_, f)| export_file_ext(f).eq_ignore_ascii_case(ext))
+    [lantern_word_engine::io::NATIVE_EXT, "json", "doc", "htm"].iter().any(|e| e.eq_ignore_ascii_case(ext))
+        || export_formats_list().iter().any(|&(_, f)| export_file_ext(f).eq_ignore_ascii_case(ext))
 }
 
 /// The name an export to `format` is saved under: the chosen type's extension replaces a known
@@ -478,6 +479,14 @@ mod tests {
     use super::*;
     use crate::Services;
     use lantern_word_engine::Session;
+
+    #[test]
+    fn pdf_export_replaces_native_and_legacy_extensions() {
+        for name in ["notes.lword", "notes.LWORD", "notes.json", "notes.JSON"] {
+            assert_eq!(export_name(name, "pdf"), "notes.pdf", "{name}");
+        }
+        assert_eq!(export_name("notes.v2", "pdf"), "notes.v2.pdf");
+    }
 
     /// Print Markup changes layout and pixels without changing the document revision.
     #[test]

@@ -389,6 +389,22 @@ fn save_as_starts_in_the_folder_of_the_open_file() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The picker should offer a format that can keep the password on the next save.
+#[test]
+fn save_as_suggests_docx_for_password_protected_native_documents() {
+    for path in ["memo.lword", "memo.json", "memo.wcraft.json"] {
+        let (mut app, files) = async_app();
+        app.session.path = Some(PathBuf::from(path));
+        app.session.run("file.encrypt", &json!({"password": "fixture-memo"})).unwrap();
+
+        app.save_as_dialog();
+        let asked = request(&files, 0);
+        assert_eq!(asked.file_name.as_deref(), Some("memo.docx"), "{path}");
+        assert_eq!(asked.filters[0].extensions, vec!["docx".to_string()], "{path}");
+        answer(&files, None);
+    }
+}
+
 /// A file opened by a relative path (`lantern-word one.docx`) has an empty parent: Save As starts
 /// in the working folder, not with an empty folder the dialog would drop.
 #[test]
@@ -1275,6 +1291,24 @@ fn archival_pdf_picker_saves_a_copy_with_the_chosen_profile() {
     assert!(String::from_utf8_lossy(&bytes).contains("<pdfaid:part>2</pdfaid:part>"));
     assert!(app.session.path.is_none());
     assert!(app.session.dirty);
+}
+
+#[test]
+fn pdf_export_picker_replaces_native_suffix_without_overwriting() {
+    let dir = scratch("pdf-export-native-ext");
+    let selected = dir.join("report.lword").to_string_lossy().into_owned();
+    let pdf = dir.join("report.pdf");
+    let mut app = WordApp::new(Session::new(lantern_word_doc::Document::from_text(UNSAVED)), Services::default());
+
+    app.finish_pick(AfterPick::Export { ext: "pdf".into() }, Some(selected.clone())).unwrap();
+    app.settle_saves();
+    assert!(std::fs::read(&pdf).unwrap().starts_with(b"%PDF-"));
+    assert!(!dir.join("report.lword.pdf").exists());
+
+    std::fs::write(&pdf, b"existing file").unwrap();
+    assert!(app.finish_pick(AfterPick::Export { ext: "pdf".into() }, Some(selected)).is_err());
+    assert_eq!(std::fs::read(&pdf).unwrap(), b"existing file");
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

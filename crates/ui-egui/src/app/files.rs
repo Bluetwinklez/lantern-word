@@ -710,28 +710,33 @@ impl WordApp {
         self.default_save_name()
     }
 
-    /// Suggest .lword for new and native documents, keeping the format of an open OOXML or local
-    /// Markdown file. Other imports and new password-protected documents suggest .docx.
+    /// Keep the format of an open OOXML document. Other password-protected documents suggest
+    /// .docx. For documents without a password, keep local Markdown and suggest .lword for new
+    /// and native documents.
     /// An untitled document is named after its first words when available (#5793).
     pub(crate) fn default_save_name(&self) -> String {
         use lantern_word_engine::io::{LEGACY_NATIVE_SUFFIX, NATIVE_EXT};
 
-        let ext = self.session.path.as_ref().and_then(|p| p.extension()).map(|e| e.to_string_lossy().to_string());
+        let ext = self.session.path.as_deref().and_then(|p| p.extension()).and_then(|e| e.to_str()).unwrap_or_default();
         let unnamed = self.session.path.is_none() && self.session.file_name.is_none() && self.session.doc.core.title.trim().is_empty();
         let first = || self.session.doc.body.iter().filter_map(|b| b.as_para()).map(|p| p.plain_text()).find_map(|t| suggested_stem(&t));
         let stem = unnamed.then(first).flatten().unwrap_or_else(|| self.title_stem());
+        let legacy_json = ext.eq_ignore_ascii_case("json");
+        let stem = if legacy_json {
+            let suffix = LEGACY_NATIVE_SUFFIX.split('.').next().unwrap_or_default();
+            stem.rsplit_once('.').filter(|(_, ext)| ext.eq_ignore_ascii_case(suffix)).map_or(stem.as_str(), |(base, _)| base)
+        } else {
+            stem.as_str()
+        };
         let markdown = !self.browser_saves() && self.session.path.as_deref().is_some_and(lantern_word_engine::cmd::md_source::is_markdown_file);
-        match ext {
-            Some(e) if e.eq_ignore_ascii_case(NATIVE_EXT) => format!("{stem}.{NATIVE_EXT}"),
-            Some(e) if e.eq_ignore_ascii_case("json") => {
-                let suffix = LEGACY_NATIVE_SUFFIX.split('.').next().unwrap_or_default();
-                let stem = stem.rsplit_once('.').filter(|(_, ext)| ext.eq_ignore_ascii_case(suffix)).map_or(stem.as_str(), |(base, _)| base);
-                format!("{stem}.{NATIVE_EXT}")
-            }
-            Some(e) if markdown || lantern_word_engine::io::is_word_package(&e) => format!("{stem}.{e}"),
-            None if self.session.path.is_none() && self.session.password.is_none() => format!("{stem}.{NATIVE_EXT}"),
-            _ => format!("{stem}.docx"),
-        }
+        let ext = match ext {
+            e if lantern_word_engine::io::is_word_package(e) => e,
+            _ if self.session.password.is_some() => "docx",
+            e if markdown => e,
+            e if legacy_json || e.eq_ignore_ascii_case(NATIVE_EXT) || self.session.path.is_none() => NATIVE_EXT,
+            _ => "docx",
+        };
+        format!("{stem}.{ext}")
     }
 
     /// Say how the print job went, once, in the window showing the printed document.
