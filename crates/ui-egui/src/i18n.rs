@@ -2,8 +2,8 @@
 //! Interface languages (#8). Strings in the code stay English and are the lookup keys; the
 //! lantern-i18n catalogs map them to display text when the UI is drawn. Command ids, document text,
 //! file names, the control channel, the CLI and MCP never see translated text, so scripts and
-//! agents are unaffected. A string without a translation shows in English, so coverage can grow
-//! one entry at a time, and a missing translation never fails a build, a test or a release.
+//! agents are unaffected. A string without a translation shows in English. CI checks that every
+//! production `tl!` string literal has a source row in the local English catalog.
 //!
 //! The catalogs live in [Bluetwinklez/lantern-i18n](https://github.com/Bluetwinklez/lantern-i18n)
 //! (`locales/<locale>/common.tsv` and `lantern-word.tsv`), not in this repository. `build.rs` embeds

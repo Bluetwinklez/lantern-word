@@ -148,3 +148,1448 @@
 	The print worker stopped.	The print worker stopped.
 	{name}: not a document Lantern Word can open ({detail})	{name}: not a document Lantern Word can open ({detail})
 	{name} could not be checked against the file as it was opened or saved here	{name} could not be checked against the file as it was opened or saved here
+# Source keys from production tl! literals, ready to sync to lantern-i18n.
+	(Custom)	(Custom)
+	(no style)	(no style)
+	(no suggestions)	(no suggestions)
+	(none)	(none)
+	(not matched)	(not matched)
+	(picture or object)	(picture or object)
+	*Bold* and _italic_ as real formatting	*Bold* and _italic_ as real formatting
+	1. Formatting restrictions	1. Formatting restrictions
+	100%	100%
+	1×	1×
+	2. Editing restrictions	2. Editing restrictions
+	3-D	3-D
+	3. Start enforcement	3. Start enforcement
+	<< Less	<< Less
+	<<Selection in document>>	<<Selection in document>>
+	A custom-word dictionary file (.dic or plain text) used in conjunction with the main dictionary. Empty uses custom-dictionary.txt.	A custom-word dictionary file (.dic or plain text) used in conjunction with the main dictionary. Empty uses custom-dictionary.txt.
+	A file dialog is already open.	A file dialog is already open.
+	A free, open-source word processor written from scratch in Rust.\nPart of the Lantern apps from the Lantern team.	A free, open-source word processor written from scratch in Rust.\nPart of the Lantern apps from the Lantern team.
+	A window for “{name}” could not be opened, so that document has no window.	A window for “{name}” could not be opened, so that document has no window.
+	AaBbCcDd	AaBbCcDd
+	AaBbYyZz	AaBbYyZz
+	Above the item	Above the item
+	Accent	Accent
+	Accent {n}	Accent {n}
+	Accept	Accept
+	Accept All Changes	Accept All Changes
+	Accept All Changes and Stop Tracking	Accept All Changes and Stop Tracking
+	Accept This Change	Accept This Change
+	Accept and Move to Next	Accept and Move to Next
+	Accessibility	Accessibility
+	Accessibility findings	Accessibility findings
+	Actions	Actions
+	Add	Add
+	Add Field	Add Field
+	Add Font…	Add Font…
+	Add New Source…	Add New Source…
+	Add Pen	Add Pen
+	Add Row	Add Row
+	Add Series	Add Series
+	Add Text	Add Text
+	Add a Table	Add a Table
+	Add a comment	Add a comment
+	Add a language	Add a language
+	Add a language…	Add a language…
+	Add a period with double-space	Add a period with double-space
+	Add line numbering	Add line numbering
+	Add tab stop at:	Add tab stop at:
+	Add the chapter number	Add the chapter number
+	Add to AutoCorrect	Add to AutoCorrect
+	Add to Dictionary	Add to Dictionary
+	Add to Document	Add to Document
+	Add to Quick Access Toolbar	Add to Quick Access Toolbar
+	Add\nPen	Add\nPen
+	Add\nShape	Add\nShape
+	Added 1 font	Added 1 font
+	Added {n} fonts	Added {n} fonts
+	Address labels	Address labels
+	Address part	Address part
+	Address parts	Address parts
+	Address:	Address:
+	Adjust	Adjust
+	Advanced	Advanced
+	After	After
+	Agents	Agents
+	Agents can't open or save files: there is no agent folder. Choose one below.	Agents can't open or save files: there is no agent folder. Choose one below.
+	Agents can't open or save files: {error}	Agents can't open or save files: {error}
+	Align	Align
+	Align Left	Align Left
+	Align Right	Align Right
+	Align Text	Align Text
+	Aligned at:	Aligned at:
+	Alignment	Alignment
+	Alignment:	Alignment:
+	All	All
+	All Commands	All Commands
+	All Levels	All Levels
+	All Markup	All Markup
+	All caps	All caps
+	All documents based on the Normal template?	All documents based on the Normal template?
+	All system fonts are already available.	All system fonts are already available.
+	Allow row to break across pages	Allow row to break across pages
+	Alphabetical	Alphabetical
+	Alt text	Alt text
+	Alt:	Alt:
+	Alt\nText	Alt\nText
+	Angle	Angle
+	Animate the caret (it glides and fades)	Animate the caret (it glides and fades)
+	Animation	Animation
+	Animation effects are turned off because the window is drawn using software rendering.	Animation effects are turned off because the window is drawn using software rendering.
+	Animation effects:	Animation effects:
+	Another file	Another file
+	Applies the next time Lantern Word starts.	Applies the next time Lantern Word starts.
+	Apply	Apply
+	Apply as you type	Apply as you type
+	Apply to the whole document	Apply to the whole document
+	Apply to:	Apply to:
+	Around	Around
+	Arrange	Arrange
+	Arrange\nAll	Arrange\nAll
+	As Recommended	As Recommended
+	As you type	As you type
+	Ascending	Ascending
+	Asian text font:	Asian text font:
+	At least	At least
+	At least {n}	At least {n}
+	Atmosphere	Atmosphere
+	Author	Author
+	Auto	Auto
+	Auto ({percent}%)	Auto ({percent}%)
+	AutoCorrect	AutoCorrect
+	AutoCorrect Options	AutoCorrect Options
+	AutoCorrect Options…	AutoCorrect Options…
+	AutoFit	AutoFit
+	AutoFit behavior	AutoFit behavior
+	AutoFit to contents	AutoFit to contents
+	AutoFit to window	AutoFit to window
+	AutoFormat As You Type	AutoFormat As You Type
+	AutoSave	AutoSave
+	AutoSave documents you have saved in Lantern Word	AutoSave documents you have saved in Lantern Word
+	AutoSave failed: {error}. Save the document to turn AutoSave back on.	AutoSave failed: {error}. Save the document to turn AutoSave back on.
+	AutoSave isn't available in the browser: it can't write to your files. Save downloads a copy.	AutoSave isn't available in the browser: it can't write to your files. Save downloads a copy.
+	AutoSave saves every change to the file (needs a saved document)	AutoSave saves every change to the file (needs a saved document)
+	AutoSave writes your changes to the file a moment after you stop typing.	AutoSave writes your changes to the file a moment after you stop typing.
+	AutoSaving…	AutoSaving…
+	Automatic	Automatic
+	Automatic ({language})	Automatic ({language})
+	Automatic ({region})	Automatic ({region})
+	Automatic bulleted lists	Automatic bulleted lists
+	Automatic follows your system's language. Menus and commands change; your documents don't.	Automatic follows your system's language. Menus and commands change; your documents don't.
+	Automatic numbered lists	Automatic numbered lists
+	Automatically add words to list (First Letter)	Automatically add words to list (First Letter)
+	Automatically add words to list (INitial CAps)	Automatically add words to list (INitial CAps)
+	Automatically as you type	Automatically as you type
+	Automatically hyphenate document	Automatically hyphenate document
+	Automatically update document styles	Automatically update document styles
+	Balloons	Balloons
+	Base text:	Base text:
+	Based on: {style}	Based on: {style}
+	Before	Before
+	Below the item	Below the item
+	Between	Between
+	Bibliography	Bibliography
+	Blank Page	Blank Page
+	Blank document	Blank document
+	Block\nAuthors	Block\nAuthors
+	Body Text	Body Text
+	Body text in a short paragraph to show spacing.	Body text in a short paragraph to show spacing.
+	Bold	Bold
+	Booklets: duplex on the short edge. Blank pages are added at the end.	Booklets: duplex on the short edge. Blank pages are added at the end.
+	Bookmark	Bookmark
+	Bookmark name:	Bookmark name:
+	Bookmark:	Bookmark:
+	Bookmarks	Bookmarks
+	Border	Border
+	Border lines	Border lines
+	Border\nPainter	Border\nPainter
+	Borders	Borders
+	Borders and Shading	Borders and Shading
+	Borders and Shading…	Borders and Shading…
+	Bottom	Bottom
+	Box	Box
+	Break Link	Break Link
+	Breaks	Breaks
+	Browse in Lantern Word…	Browse in Lantern Word…
+	Browse…	Browse…
+	Built in	Built in
+	Built-In	Built-In
+	Built-in Heading styles	Built-in Heading styles
+	Built-in style	Built-in style
+	Built-in styles can't be deleted.	Built-in styles can't be deleted.
+	Bullet	Bullet
+	Bullet Library	Bullet Library
+	Bullet character	Bullet character
+	Bullets	Bullets
+	By author	By author
+	Calendar	Calendar
+	Cancel	Cancel
+	Cancel printing	Cancel printing
+	Cancellation could not be confirmed here. The printer driver may still be processing the job. If it appears in the system's print queue, cancel it there.	Cancellation could not be confirmed here. The printer driver may still be processing the job. If it appears in the system's print queue, cancel it there.
+	Cap type	Cap type
+	Capitalize first letter of sentences	Capitalize first letter of sentences
+	Capitalize first letter of table cells	Capitalize first letter of table cells
+	Capitalize names of days	Capitalize names of days
+	Caption	Caption
+	Caption Numbering	Caption Numbering
+	Caption text	Caption text
+	Caption:	Caption:
+	Captions	Captions
+	Categories	Categories
+	Category	Category
+	Category {n}	Category {n}
+	Cell	Cell
+	Cell Margins	Cell Margins
+	Cell Size	Cell Size
+	Cell\nMargins	Cell\nMargins
+	Center	Center
+	Change	Change
+	Change Case	Change Case
+	Change Chart Type	Change Chart Type
+	Change List Level	Change List Level
+	Change Picture	Change Picture
+	Change to Level {n}	Change to Level {n}
+	Change to:	Change to:
+	Change\nChart Type	Change\nChart Type
+	Change\nColors	Change\nColors
+	Changed lines:	Changed lines:
+	Changes	Changes
+	Change…	Change…
+	Chapters begin at:	Chapters begin at:
+	Character level	Character level
+	Character style	Character style
+	Characters	Characters
+	Chart Layouts	Chart Layouts
+	Chart Title	Chart Title
+	Chart data	Chart data
+	Chart types	Chart types
+	Check Again	Check Again
+	Check box	Check box
+	Check for Errors	Check for Errors
+	Check for Updates	Check for Updates
+	Check for\nUpdates…	Check for\nUpdates…
+	Check spelling as you type	Check spelling as you type
+	Check\nAccessibility	Check\nAccessibility
+	Checked styles are allowed:	Checked styles are allowed:
+	Choose date	Choose date
+	Choose item	Choose item
+	Choose the sheet that holds the recipients.	Choose the sheet that holds the recipients.
+	Citation Provider	Citation Provider
+	Citation Style	Citation Style
+	Citations	Citations
+	Citations & Bibliography	Citations & Bibliography
+	Clear	Clear
+	Clear All	Clear All
+	Clear All Formatting	Clear All Formatting
+	Click a border between two cells to merge them. Esc stops.	Click a border between two cells to merge them. Esc stops.
+	Click level to modify:	Click level to modify:
+	Click the empty text box the text should continue in (Esc cancels)	Click the empty text box the text should continue in (Esc cancels)
+	Click to switch back to inserting	Click to switch back to inserting
+	Close	Close
+	Close Equation	Close Equation
+	Close\nOutline View	Close\nOutline View
+	Collate copies	Collate copies
+	Collect entries from:	Collect entries from:
+	Color	Color
+	Color:	Color:
+	Color: {color}	Color: {color}
+	Colorful	Colorful
+	Colors	Colors
+	Column	Column
+	Column width	Column width
+	Column {n}	Column {n}
+	Column:	Column:
+	Columns	Columns
+	Columns:	Columns:
+	Combine Documents	Combine Documents
+	Commands	Commands
+	Commas	Commas
+	Comment	Comment
+	Comment edits paused. Reopen the comment with the draft.	Comment edits paused. Reopen the comment with the draft.
+	Comments	Comments
+	Comments beside each page and tracked changes in PDFs, prints and images; a comment list at the end of web pages, Markdown and text.	Comments beside each page and tracked changes in PDFs, prints and images; a comment list at the end of web pages, Markdown and text.
+	Compare	Compare
+	Compare Documents	Compare Documents
+	Compared: {changes} changes	Compared: {changes} changes
+	Comparing with another file needs the desktop app.	Comparing with another file needs the desktop app.
+	Comparison settings	Comparison settings
+	Confirm password:	Confirm password:
+	Connection sites	Connection sites
+	Content controls	Content controls
+	Context Menu	Context Menu
+	Contextual Tabs	Contextual Tabs
+	Continue from previous section	Continue from previous section
+	Continuous	Continuous
+	Controls	Controls
+	Convert	Convert
+	Convert Text to Table	Convert Text to Table
+	Convert Text to Table…	Convert Text to Table…
+	Convert to Text	Convert to Text
+	Copies	Copies
+	Copy	Copy
+	Corporate Author	Corporate Author
+	Correct TWo INitial CApitals	Correct TWo INitial CApitals
+	Correct accidental usage of cAPS LOCK key	Correct accidental usage of cAPS LOCK key
+	Corrections	Corrections
+	Could not save the preferences: {error}	Could not save the preferences: {error}
+	Couldn't download {name}: {error}	Couldn't download {name}: {error}
+	Couldn't get the list of languages: {error}	Couldn't get the list of languages: {error}
+	Couldn't install: {error}	Couldn't install: {error}
+	Couldn't make Lantern Word the default: {error}	Couldn't make Lantern Word the default: {error}
+	Couldn't open {path}: {error}	Couldn't open {path}: {error}
+	Couldn't remove: {error}	Couldn't remove: {error}
+	Couldn't save {name}, so it is still open and nothing was lost: {error}	Couldn't save {name}, so it is still open and nothing was lost: {error}
+	Couldn't turn on downloading: {error}	Couldn't turn on downloading: {error}
+	Count by:	Count by:
+	Count words in text boxes and notes	Count words in text boxes and notes
+	Cover Page	Cover Page
+	Create	Create
+	Create Graphic	Create Graphic
+	Create Link	Create Link
+	Create New Style	Create New Style
+	Create Source	Create Source
+	Create an interactive outline of your document.\n\nIt's a great way to keep track of where you are or quickly move your content around.\n\nTo get started, go to the Home tab and apply Heading styles to the headings in your document.	Create an interactive outline of your document.\n\nIt's a great way to keep track of where you are or quickly move your content around.\n\nTo get started, go to the Home tab and apply Heading styles to the headings in your document.
+	Croatian	Croatian
+	Crop	Crop
+	Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes	Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes
+	Cross-reference	Cross-reference
+	Cross-reference text:	Cross-reference text:
+	Current Document	Current Document
+	Current record	Current record
+	Current style: {style}	Current style: {style}
+	Custom	Custom
+	Custom Margins…	Custom Margins…
+	Custom Properties	Custom Properties
+	Custom Table of Contents…	Custom Table of Contents…
+	Custom Watermark	Custom Watermark
+	Custom Watermark…	Custom Watermark…
+	Custom dictionary	Custom dictionary
+	Custom mark:	Custom mark:
+	Customize	Customize
+	Customize Keyboard	Customize Keyboard
+	Customize Quick Access Toolbar	Customize Quick Access Toolbar
+	Customize Quick Access Toolbar…	Customize Quick Access Toolbar…
+	Customize the Ribbon…	Customize the Ribbon…
+	Customize…	Customize…
+	Czech	Czech
+	Dark Mode	Dark Mode
+	Dark page (white text on black)	Dark page (white text on black)
+	Dash type	Dash type
+	Data	Data
+	Data Labels	Data Labels
+	Decorative Text	Decorative Text
+	Decorative Text Styles	Decorative Text Styles
+	Decorative objects only add visual interest: screen readers skip them.	Decorative objects only add visual interest: screen readers skip them.
+	Decrease Font Size	Decrease Font Size
+	Default (field language)	Default (field language)
+	Default format saved.	Default format saved.
+	Default formatting	Default formatting
+	Default local file location:	Default local file location:
+	Define New Bullet	Define New Bullet
+	Define New Bullet…	Define New Bullet…
+	Define New Multilevel List	Define New Multilevel List
+	Define New Multilevel List…	Define New Multilevel List…
+	Delete	Delete
+	Delete All Comments in Document	Delete All Comments in Document
+	Delete All Resolved Comments	Delete All Resolved Comments
+	Delete Comment	Delete Comment
+	Delete Label	Delete Label
+	Delete Table Style	Delete Table Style
+	Deleted	Deleted
+	Deletions:	Deletions:
+	Delivery address:	Delivery address:
+	Demote	Demote
+	Descending	Descending
+	Describe what this object shows, for people who can't see it.	Describe what this object shows, for people who can't see it.
+	Describe what this table shows, for people who can't see it.	Describe what this table shows, for people who can't see it.
+	Description:	Description:
+	Design Mode	Design Mode
+	Detect language automatically	Detect language automatically
+	Diagonal	Diagonal
+	Diagram Styles	Diagram Styles
+	Dictionaries	Dictionaries
+	Dictionaries folder:	Dictionaries folder:
+	Dictionary file:	Dictionary file:
+	Dictionary files	Dictionary files
+	Direction	Direction
+	Directory	Directory
+	Discard	Discard
+	Discard recovery copy	Discard recovery copy
+	Discard the recovery copy of {name}?	Discard the recovery copy of {name}?
+	Display	Display
+	Display for Review	Display for Review
+	Display server:	Display server:
+	Distribute Columns	Distribute Columns
+	Distribute Rows	Distribute Rows
+	Do Not Check Spelling or Grammar	Do Not Check Spelling or Grammar
+	Do Not Show in TOC	Do Not Show in TOC
+	Do not check spelling or grammar	Do not check spelling or grammar
+	Document	Document
+	Document Formatting	Document Formatting
+	Document name	Document name
+	Document template:	Document template:
+	Document1	Document1
+	Don't capitalize after:	Don't capitalize after:
+	Don't read Zotero, Mendeley or EndNote citations and bibliographies	Don't read Zotero, Mendeley or EndNote citations and bibliographies
+	Don't show this again	Don't show this again
+	Download	Download
+	Download the font. If it comes as a .zip file, unpack it.	Download the font. If it comes as a .zip file, unpack it.
+	Downloading is off. Clicking Add a language… or Install turns it on: Lantern Word then downloads language packs and fonts from GitHub.	Downloading is off. Clicking Add a language… or Install turns it on: Lantern Word then downloads language packs and fonts from GitHub.
+	Draft	Draft
+	Drag a rectangle to draw a table, or a line across cells to split them. Esc stops.	Drag a rectangle to draw a table, or a line across cells to split them. Esc stops.
+	Draw	Draw
+	Draw Table	Draw Table
+	Draw\nTable	Draw\nTable
+	Drawing Canvas	Drawing Canvas
+	Drawing Tools	Drawing Tools
+	Drawing\nCanvas	Drawing\nCanvas
+	Drop Cap	Drop Cap
+	Drop Cap Options…	Drop Cap Options…
+	E-mail Messages	E-mail Messages
+	Edit Data	Edit Data
+	Edit Document	Edit Document
+	Edit Field Code	Edit Field Code
+	Edit Individual Documents…	Edit Individual Documents…
+	Edit Source	Edit Source
+	Edit\nData	Edit\nData
+	Edit\nRecipient List	Edit\nRecipient List
+	Edited	Edited
+	Editing	Editing
+	Editing endnote	Editing endnote
+	Editing footnote	Editing footnote
+	Editing header/footer	Editing header/footer
+	Editing in this document is restricted.	Editing in this document is restricted.
+	Editing — edit the document directly	Editing — edit the document directly
+	Editor	Editor
+	Edit…	Edit…
+	Effects	Effects
+	Enclose Characters	Enclose Characters
+	Enclosure	Enclosure
+	Endnotes	Endnotes
+	English, the languages of this document and every installed Language pack. Language packs add spelling dictionaries and hyphenation.	English, the languages of this document and every installed Language pack. Language packs add spelling dictionaries and hyphenation.
+	Enter a number.	Enter a number.
+	Enter formatting for number:	Enter formatting for number:
+	Entry marked.	Entry marked.
+	Envelope size:	Envelope size:
+	Envelopes	Envelopes
+	Equals:	Equals:
+	Equation	Equation
+	Equation Options	Equation Options
+	Equation frame	Equation frame
+	Equation options	Equation options
+	Eraser	Eraser
+	Every command is available to scripts and AI agents: run `lantern-word-cli mcp` for an MCP server, or start the app with `--control <port>` for the JSON control channel.	Every command is available to scripts and AI agents: run `lantern-word-cli mcp` for an MCP server, or start the app with `--control <port>` for the JSON control channel.
+	Everyone	Everyone
+	Exactly	Exactly
+	Exactly {n}	Exactly {n}
+	Example: {sample}	Example: {sample}
+	Exceptions…	Exceptions…
+	Exit Focus	Exit Focus
+	Exit Focus (Esc)	Exit Focus (Esc)
+	Expand	Expand
+	Exported {path}	Exported {path}
+	Exporting PDF…	Exporting PDF…
+	Field	Field
+	Field Code	Field Code
+	Field code:	Field code:
+	Field codes	Field codes
+	Field name	Field name
+	Field:	Field:
+	Fields:	Fields:
+	Field…	Field…
+	File	File
+	File locations	File locations
+	Fill	Fill
+	Filter	Filter
+	Filter and Sort	Filter and Sort
+	Find	Find
+	Find Next Editable Region	Find Next Editable Region
+	Find Recipient	Find Recipient
+	Find in list:	Find in list:
+	Find “{text}” in the document	Find “{text}” in the document
+	Find:	Find:
+	Finish	Finish
+	Finish & Merge	Finish & Merge
+	Finish &\nMerge	Finish &\nMerge
+	Finished	Finished
+	First row of data contains column headers	First row of data contains column headers
+	Fit	Fit
+	Fit\nOne Page	Fit\nOne Page
+	Fix Position on Page	Fix Position on Page
+	Focus	Focus
+	Follow number with:	Follow number with:
+	Font	Font
+	Font Color	Font Color
+	Font Size	Font Size
+	Font color:	Font color:
+	Font:	Font:
+	Font: {font}	Font: {font}
+	Fonts come with licence terms. Read the publisher's terms on the download page: following them is up to you.	Fonts come with licence terms. Read the publisher's terms on the download page: following them is up to you.
+	Font…	Font…
+	Footer	Footer
+	Footnote and Endnote	Footnote and Endnote
+	Footnotes	Footnotes
+	For which item:	For which item:
+	Format	Format
+	Format Page Numbers…	Format Page Numbers…
+	Format Painter	Format Painter
+	Format:	Format:
+	Formatted	Formatted
+	Formatting	Formatting
+	Formatting marks	Formatting marks
+	Formatting saved for new documents:	Formatting saved for new documents:
+	Formatting, case changes, white space and tables are compared; the other settings are kept for later.	Formatting, case changes, white space and tables are compared; the other settings are kept for later.
+	Formula	Formula
+	Formula:	Formula:
+	Forward	Forward
+	Fractions (1/2) as fraction characters (½)	Fractions (1/2) as fraction characters (½)
+	Frames and effects	Frames and effects
+	From text:	From text:
+	From:	From:
+	Full page of the same label	Full page of the same label
+	Full\nScreen	Full\nScreen
+	General	General
+	Get the Missing Fonts	Get the Missing Fonts
+	Get the Missing Fonts…	Get the Missing Fonts…
+	Getting the list of languages…	Getting the list of languages…
+	Glow	Glow
+	Glow Colors	Glow Colors
+	Go To	Go To
+	Go to	Go to
+	Go to Record	Go to Record
+	Gradient	Gradient
+	Gradient fill	Gradient fill
+	Gradient stops	Gradient stops
+	Grammar built in	Grammar built in
+	Grid	Grid
+	Group	Group
+	Gujarati	Gujarati
+	Header	Header
+	Header & Footer	Header & Footer
+	Header row	Header row
+	Heading 1	Heading 1
+	Heading styles (levels 1–{n})	Heading styles (levels 1–{n})
+	Heading {n}	Heading {n}
+	Headings	Headings
+	Height	Height
+	Height:	Height:
+	Help	Help
+	Hidden	Hidden
+	Hidden bookmarks	Hidden bookmarks
+	Hidden text	Hidden text
+	Hidden text is not shown unless you display it.	Hidden text is not shown unless you display it.
+	Hide Quick Access Toolbar	Hide Quick Access Toolbar
+	Hide from style lists	Hide from style lists
+	Hide\nInk	Hide\nInk
+	Highlighter	Highlighter
+	Hindi	Hindi
+	Home	Home
+	Horizontal	Horizontal
+	Horizontal Line	Horizontal Line
+	Hunspell .aff and .dic files here (pl_PL, pt_BR, it_IT, hr_HR, tr_TR) are used before the system's.\nAn installed Language pack is used after this folder.	Hunspell .aff and .dic files here (pl_PL, pt_BR, it_IT, hr_HR, tr_TR) are used before the system's.\nAn installed Language pack is used after this folder.
+	Hyphenate at:	Hyphenate at:
+	Hyphenate words in CAPS	Hyphenate words in CAPS
+	Hyphenation	Hyphenation
+	Hyphenation Options…	Hyphenation Options…
+	Hyphenation zone:	Hyphenation zone:
+	Hyphens (--) as dashes (—)	Hyphens (--) as dashes (—)
+	Icon Color	Icon Color
+	Icons	Icons
+	Ignore All	Ignore All
+	Ignore Once	Ignore Once
+	Ignore web and file addresses	Ignore web and file addresses
+	Ignore words in capitals	Ignore words in capitals
+	Ignore words with numbers	Ignore words with numbers
+	Illustrations	Illustrations
+	Immersive	Immersive
+	Immersive\nReader	Immersive\nReader
+	Imported 1 source	Imported 1 source
+	Imported {n} sources	Imported {n} sources
+	Import…	Import…
+	In Default apps, choose Lantern Word for the document types you want it to open.	In Default apps, choose Lantern Word for the document types you want it to open.
+	In equations, typing a name after a backslash replaces it with its symbol.	In equations, typing a name after a backslash replaces it with its symbol.
+	Include label and number	Include label and number
+	Include level number from:	Include level number from:
+	Include page numbers	Include page numbers
+	Increase Font Size	Increase Font Size
+	Indent from left	Indent from left
+	Indented	Indented
+	Index	Index
+	Indonesian	Indonesian
+	Initial column width:	Initial column width:
+	Initials:	Initials:
+	Ink	Ink
+	Ink Replay	Ink Replay
+	Ink to\nMath	Ink to\nMath
+	Ink to\nShape	Ink to\nShape
+	Ink\nReplay	Ink\nReplay
+	Inline	Inline
+	Insert	Insert
+	Insert Below	Insert Below
+	Insert Chart	Insert Chart
+	Insert Citation	Insert Citation
+	Insert Diagram	Insert Diagram
+	Insert Endnote	Insert Endnote
+	Insert Footnote	Insert Footnote
+	Insert Left	Insert Left
+	Insert Merge Field	Insert Merge Field
+	Insert New Equation	Insert New Equation
+	Insert Right	Insert Right
+	Insert Table	Insert Table
+	Insert Table…	Insert Table…
+	Insert reference to:	Insert reference to:
+	Insert\nAbove	Insert\nAbove
+	Insert\nCaption	Insert\nCaption
+	Insert\nCitation	Insert\nCitation
+	Insert\nFootnote	Insert\nFootnote
+	Inserted	Inserted
+	Insertions and Deletions	Insertions and Deletions
+	Insertions:	Insertions:
+	Install	Install
+	Install ({size})	Install ({size})
+	Install spelling ({size})	Install spelling ({size})
+	Installed	Installed
+	Installing turns on downloading of fonts and Language packs from GitHub.	Installing turns on downloading of fonts and Language packs from GitHub.
+	Installing… {percent}%	Installing… {percent}%
+	Interface	Interface
+	Interface Theme	Interface Theme
+	Interface language	Interface language
+	Interface language:	Interface language:
+	Interface size:	Interface size:
+	Interface theme:	Interface theme:
+	Interface\nTheme	Interface\nTheme
+	Internet addresses as links	Internet addresses as links
+	Inverse	Inverse
+	Ionosphere	Ionosphere
+	Issues	Issues
+	Italian	Italian
+	Italic	Italic
+	Its dictionary couldn't be read: {reason}	Its dictionary couldn't be read: {reason}
+	Its licence limits who may use it: read the terms first.	Its licence limits who may use it: read the terms first.
+	Justification	Justification
+	Justify	Justify
+	Kerning for fonts:	Kerning for fonts:
+	Keyboard shortcuts:	Keyboard shortcuts:
+	LaTeX	LaTeX
+	Label changes with:	Label changes with:
+	Label:	Label:
+	Labels	Labels
+	Landscape	Landscape
+	Language	Language
+	Language Preferences…	Language Preferences…
+	Language data	Language data
+	Language packs aren't available in the browser.	Language packs aren't available in the browser.
+	Language packs come from a test source: {source}	Language packs come from a test source: {source}
+	Language packs need the font store folder, and there is none on this computer.	Language packs need the font store folder, and there is none on this computer.
+	Languages	Languages
+	Lantern Word	Lantern Word
+	Lasso	Lasso
+	Lasso selection	Lasso selection
+	Last, First; Last, First	Last, First; Last, First
+	Latin text font:	Latin text font:
+	Layout	Layout
+	Layout & Properties	Layout & Properties
+	Layouts	Layouts
+	Leave out the date and time of comments and tracked changes when saving	Leave out the date and time of comments and tracked changes when saving
+	Leave the equation (Esc)	Leave the equation (Esc)
+	Leave the label out of the caption	Leave the label out of the caption
+	Left	Left
+	Left-to-right	Left-to-right
+	Legal style numbering	Legal style numbering
+	Legend	Legend
+	Letter headings	Letter headings
+	Letters	Letters
+	Level	Level
+	Level {n}	Level {n}
+	Levels:	Levels:
+	Licence: {licence}. Source: {source}	Licence: {licence}. Source: {source}
+	Limit consecutive hyphens to:	Limit consecutive hyphens to:
+	Limit formatting to a selection of styles	Limit formatting to a selection of styles
+	Line	Line
+	Line Numbering Options…	Line Numbering Options…
+	Line Numbers	Line Numbers
+	Line and Paragraph Spacing	Line and Paragraph Spacing
+	Line spacing	Line spacing
+	Link	Link
+	Link entries to their headings	Link entries to their headings
+	Link level to style:	Link level to style:
+	Linked style (paragraph and character)	Linked style (paragraph and character)
+	Links	Links
+	Linux display server	Linux display server
+	Load System Installed Fonts…	Load System Installed Fonts…
+	Location	Location
+	Location: {path}	Location: {path}
+	Lock aspect ratio	Lock aspect ratio
+	MIT OR Apache-2.0. Copyright (c) 2026 ArtCraft Team and the WordCraft contributors.	MIT OR Apache-2.0. Copyright (c) 2026 ArtCraft Team and the WordCraft contributors.
+	Macro name:	Macro name:
+	Macros	Macros
+	Made from the author and year when empty	Made from the author and year when empty
+	Main entry:	Main entry:
+	Makes the ribbon, menus and dialogs larger or smaller. Auto follows your system's display scaling; 100% is one screen pixel per point. Document zoom is separate.	Makes the ribbon, menus and dialogs larger or smaller. Auto follows your system's display scaling; 100% is one screen pixel per point. Document zoom is separate.
+	Manage Sources	Manage Sources
+	Manage Styles	Manage Styles
+	Manage Styles…	Manage Styles…
+	Manual Hyphenation	Manual Hyphenation
+	Manual hyphenation is complete.	Manual hyphenation is complete.
+	Manual…	Manual…
+	Margins	Margins
+	Mark	Mark
+	Mark All	Mark All
+	Mark Entry…	Mark Entry…
+	Mark Index Entry	Mark Index Entry
+	Mark grammar errors as you type	Mark grammar errors as you type
+	Mark selected text as:	Mark selected text as:
+	Mark the whole document as:	Mark the whole document as:
+	Mark\nCitation	Mark\nCitation
+	Mark\nEntry	Mark\nEntry
+	Markdown	Markdown
+	Markdown Source	Markdown Source
+	Markdown Source takes up to 2 MB of text	Markdown Source takes up to 2 MB of text
+	Match Fields	Match Fields
+	Matches: {count}	Matches: {count}
+	Math AutoCorrect	Math AutoCorrect
+	Measurement units:	Measurement units:
+	Merge	Merge
+	Merge Cells	Merge Cells
+	Merge cells before split	Merge cells before split
+	Mesosphere	Mesosphere
+	Missing fonts	Missing fonts
+	Modify	Modify
+	Modify Style	Modify Style
+	Modify Table Style…	Modify Table Style…
+	Modify…	Modify…
+	More >>	More >>
+	More Colors…	More Colors…
+	More Columns…	More Columns…
+	More Commands…	More Commands…
+	More Gradients…	More Gradients…
+	More Symbols…	More Symbols…
+	More Underlines…	More Underlines…
+	More options	More options
+	More tabs	More tabs
+	Mouse wheel scroll speed:	Mouse wheel scroll speed:
+	Move with Text	Move with Text
+	Moved from	Moved from
+	Moved from:	Moved from:
+	Moved objects snap to the page's edges and centre, the margins and other objects. Hold Alt to move freely.	Moved objects snap to the page's edges and centre, the margins and other objects. Hold Alt to move freely.
+	Moved to	Moved to
+	Moved to:	Moved to:
+	Moves	Moves
+	Multilevel List	Multilevel List
+	Multiple Pages	Multiple Pages
+	My list has	My list has
+	Name:	Name:
+	Navigation Pane	Navigation Pane
+	Navigation views	Navigation views
+	New Comment	New Comment
+	New Document	New Document
+	New Drawing Canvas	New Drawing Canvas
+	New Entry	New Entry
+	New Label	New Label
+	New Label…	New Label…
+	New Style…	New Style…
+	New Table Style…	New Table Style…
+	New comments and tracked changes are recorded under this name and these initials.	New comments and tracked changes are recorded under this name and these initials.
+	New documents based on this template	New documents based on this template
+	New documents will use Lantern Word's built-in formatting. Your saved defaults can't be recovered. Reset?	New documents will use Lantern Word's built-in formatting. Your saved defaults can't be recovered. Reset?
+	New word	New word
+	New\nComment	New\nComment
+	New\nWindow	New\nWindow
+	New…	New…
+	Next	Next
+	Next Change	Next Change
+	Next Comment	Next Comment
+	Next sentence	Next sentence
+	Next sheet	Next sheet
+	No	No
+	No Color	No Color
+	No Fill	No Fill
+	No Glow	No Glow
+	No Gradient	No Gradient
+	No Markup	No Markup
+	No Outline	No Outline
+	No Reflection	No Reflection
+	No Shadow	No Shadow
+	No Soft Edges	No Soft Edges
+	No Transform	No Transform
+	No accessibility issues found.	No accessibility issues found.
+	No document is open. Create a document or open one first.	No document is open. Create a document or open one first.
+	No errors found: every merge field is in the recipient list.	No errors found: every merge field is in the recipient list.
+	No fill	No fill
+	No header row	No header row
+	No icons match your search.	No icons match your search.
+	No language matches your search.	No language matches your search.
+	No languages to show yet.	No languages to show yet.
+	No limit	No limit
+	No line	No line
+	No new sources in that file	No new sources in that file
+	No other Lantern Word windows are open.	No other Lantern Word windows are open.
+	No sources yet.	No sources yet.
+	No spelling dictionary for {language} is installed, so it isn't checked. Lantern Word looks for the Hunspell dictionary {name} in the LANTERN_WORD_DICTIONARIES folder and in the usual system locations.	No spelling dictionary for {language} is installed, so it isn't checked. Lantern Word looks for the Hunspell dictionary {name} in the LANTERN_WORD_DICTIONARIES folder and in the usual system locations.
+	No words yet. Add to Dictionary on a misspelled word puts it here.	No words yet. Add to Dictionary on a misspelled word puts it here.
+	None	None
+	None of the fonts this document is missing can be downloaded free of charge from their publisher.	None of the fonts this document is missing can be downloaded free of charge from their publisher.
+	Normal Text	Normal Text
+	Normal speed	Normal speed
+	Not available right now	Not available right now
+	Not available yet	Not available yet
+	Not in Dictionary	Not in Dictionary
+	Not installed — shown as	Not installed — shown as
+	Not linked: click a text box	Not linked: click a text box
+	Not saved	Not saved
+	Not saved yet	Not saved yet
+	Not set	Not set
+	Not set: the system's choice	Not set: the system's choice
+	Not set: the system's usual places	Not set: the system's usual places
+	Not {name}	Not {name}
+	Nothing	Nothing
+	Nothing of this type in the document.	Nothing of this type in the document.
+	Number	Number
+	Number alignment:	Number alignment:
+	Number format	Number format
+	Number of columns	Number of columns
+	Number of columns:	Number of columns:
+	Number of rows	Number of rows
+	Number of rows:	Number of rows:
+	Number style for this level:	Number style for this level:
+	Number the equation; the number sits at the right margin (or type # then the number)	Number the equation; the number sits at the right margin (or type # then the number)
+	Numbering	Numbering
+	Numbering:	Numbering:
+	Numbering…	Numbering…
+	Numerals:	Numerals:
+	OK	OK
+	Object frame	Object frame
+	Off	Off
+	Office Open XML template	Office Open XML template
+	Offset (pt):	Offset (pt):
+	Old menu keys	Old menu keys
+	Old menu keys: Alt, {keys}. Keep typing, or press Esc to cancel.	Old menu keys: Alt, {keys}. Keep typing, or press Esc to cancel.
+	Omit	Omit
+	On	On
+	On X11, the touchpad follows the mouse wheel speed.	On X11, the touchpad follows the mouse wheel speed.
+	On: Lantern Word opens on File › Home, with a blank document, the templates and your recent documents. Off: it opens a blank document.	On: Lantern Word opens on File › Home, with a blank document, the templates and your recent documents. Off: it opens a blank document.
+	On: the caret glides to its new place when you type or use the arrow keys, and its blink fades. Off: it jumps and blinks on and off.	On: the caret glides to its new place when you type or use the arrow keys, and its blink fades. Off: it jumps and blinks on and off.
+	One Page	One Page
+	One label per recipient	One label per recipient
+	One line per item. Enter adds an item.	One line per item. Enter adds an item.
+	Only allow this kind of editing:	Only allow this kind of editing:
+	Only text properties can be changed.	Only text properties can be changed.
+	Only web (http, https) and email (mailto) links can be followed	Only web (http, https) and email (mailto) links can be followed
+	Only you can turn on downloading: click the button yourself. Agents can install once it is on.	Only you can turn on downloading: click the button yourself. Agents can install once it is on.
+	Open a file with Lantern Word's own browser when the system file dialog doesn't appear.	Open a file with Lantern Word's own browser when the system file dialog doesn't appear.
+	Open, and Save As for a document you have not saved yet, start in this folder.	Open, and Save As for a document you have not saved yet, start in this folder.
+	Opening file…	Opening file…
+	Opens Settings › Default apps, where you choose Lantern Word for .docx and the other document types.	Opens Settings › Default apps, where you choose Lantern Word for .docx and the other document types.
+	Options	Options
+	Options…	Options…
+	Or install it for every app: copy the font files to the .local/share/fonts folder in your home folder, then restart Lantern Word.	Or install it for every app: copy the font files to the .local/share/fonts folder in your home folder, then restart Lantern Word.
+	Or install it for every app: double-click each font file and choose Install in Font Book, then restart Lantern Word.	Or install it for every app: double-click each font file and choose Install in Font Book, then restart Lantern Word.
+	Or install it for every app: select the font files, right-click and choose Install, then restart Lantern Word.	Or install it for every app: select the font files, right-click and choose Install, then restart Lantern Word.
+	Or save a copy in another format:	Or save a copy in another format:
+	Order	Order
+	Ordinals (1st) as superscript	Ordinals (1st) as superscript
+	Organizer	Organizer
+	Organizer…	Organizer…
+	Orientation	Orientation
+	Original document	Original document
+	Original size	Original size
+	Other	Other
+	Other styles and their TOC level:	Other styles and their TOC level:
+	Other:	Other:
+	Otherwise insert:	Otherwise insert:
+	Outline	Outline
+	Outline Level	Outline Level
+	Outline Tools	Outline Tools
+	Outline levels	Outline levels
+	Overtype	Overtype
+	Overtype (typing replaces the characters after the caret)	Overtype (typing replaces the characters after the caret)
+	Own name and code	Own name and code
+	PAGE · NUMPAGES · DATE \\@ "MMMM d, yyyy" · AUTHOR · TITLE · SEQ Figure	PAGE · NUMPAGES · DATE \\@ "MMMM d, yyyy" · AUTHOR · TITLE · SEQ Figure
+	PDF	PDF
+	Page	Page
+	Page Background	Page Background
+	Page Border	Page Border
+	Page Break	Page Break
+	Page Breaks	Page Breaks
+	Page Color	Page Color
+	Page Movement	Page Movement
+	Page Number	Page Number
+	Page Number Format	Page Number Format
+	Page Setup	Page Setup
+	Page Width	Page Width
+	Page color	Page color
+	Page display	Page display
+	Page number style	Page number style
+	Page numbering	Page numbering
+	Page numbers at the right margin	Page numbers at the right margin
+	Page {page}	Page {page}
+	Page {page} of {pages}	Page {page} of {pages}
+	Page\nBorders	Page\nBorders
+	Page\nColor	Page\nColor
+	Page\nNumber	Page\nNumber
+	Pages	Pages
+	Pages in the range	Pages in the range
+	Pages like 1-3, 5	Pages like 1-3, 5
+	Pages per sheet	Pages per sheet
+	Paragraph	Paragraph
+	Paragraph Spacing	Paragraph Spacing
+	Paragraph Tools	Paragraph Tools
+	Paragraph marks	Paragraph marks
+	Paragraph style	Paragraph style
+	Paragraph\nTools	Paragraph\nTools
+	Paragraphs	Paragraphs
+	Password:	Password:
+	Paste	Paste
+	Paste All	Paste All
+	Paste Special	Paste Special
+	Paste as:	Paste as:
+	Paste function:	Paste function:
+	Pause	Pause
+	Paused	Paused
+	Pen	Pen
+	Pencil	Pencil
+	Percent	Percent
+	Personalize	Personalize
+	Phonetic Guide	Phonetic Guide
+	Pick a template on the desktop app	Pick a template on the desktop app
+	Pick the font files:	Pick the font files:
+	Picked objects	Picked objects
+	Picture Styles	Picture Styles
+	Picture border	Picture border
+	Picture source	Picture source
+	Play	Play
+	Points and above	Points and above
+	Polish	Polish
+	Portrait	Portrait
+	Portuguese (Brazil)	Portuguese (Brazil)
+	Position	Position
+	Position:	Position:
+	Possible spelling mistake	Possible spelling mistake
+	Preferred width	Preferred width
+	Preset gradients	Preset gradients
+	Preview	Preview
+	Preview Results	Preview Results
+	Preview\nResults	Preview\nResults
+	Previous	Previous
+	Previous Change	Previous Change
+	Previous Comment	Previous Comment
+	Previous sentence	Previous sentence
+	Previous sheet	Previous sheet
+	Print	Print
+	Print Documents…	Print Documents…
+	Print Layout	Print Layout
+	Print failed: {error}	Print failed: {error}
+	Print the page color	Print the page color
+	Print\nLayout	Print\nLayout
+	Printing	Printing
+	Printing cancelled. Nothing was sent to the printer.	Printing cancelled. Nothing was sent to the printer.
+	Privacy for this document	Privacy for this document
+	Promote	Promote
+	Proofing	Proofing
+	Proofing language	Proofing language
+	Properties	Properties
+	Property names are 1–{max} characters.	Property names are 1–{max} characters.
+	Property values are at most {max} bytes.	Property values are at most {max} bytes.
+	Protect	Protect
+	Provider	Provider
+	Put the caret in a content control first.	Put the caret in a content control first.
+	Put the caret in a table first.	Put the caret in a table first.
+	Put the default commands back on the Quick Access Toolbar?	Put the default commands back on the Quick Access Toolbar?
+	Quick Access Toolbar	Quick Access Toolbar
+	Quick Parts	Quick Parts
+	Quick Tables	Quick Tables
+	Read Aloud	Read Aloud
+	Read Mode	Read Mode
+	Read\nAloud	Read\nAloud
+	Read\nMode	Read\nMode
+	Reading Mode	Reading Mode
+	Recent documents to show:	Recent documents to show:
+	Recipient List	Recipient List
+	Recipients	Recipients
+	Recipients: {count}	Recipients: {count}
+	Recolor a one-color picture, such as an icon	Recolor a one-color picture, such as an icon
+	Record	Record
+	Records	Records
+	Record…	Record…
+	Reference type:	Reference type:
+	Reflection	Reflection
+	Refresh	Refresh
+	Region:	Region:
+	Reject	Reject
+	Reject All Changes	Reject All Changes
+	Reject All Changes and Stop Tracking	Reject All Changes and Stop Tracking
+	Reject Change	Reject Change
+	Reject and Move to Next	Reject and Move to Next
+	Relative to original picture size	Relative to original picture size
+	Remove	Remove
+	Remove Pen	Remove Pen
+	Remove Table of Contents	Remove Table of Contents
+	Remove Watermark	Remove Watermark
+	Remove every custom tab and group and show all tabs again?	Remove every custom tab and group and show all tabs again?
+	Remove field	Remove field
+	Remove from Quick Access Toolbar	Remove from Quick Access Toolbar
+	Remove my name from comments, changes and file properties when saving	Remove my name from comments, changes and file properties when saving
+	Remove recipient	Remove recipient
+	Remove row	Remove row
+	Remove series	Remove series
+	Removed {count} documents from the recent list	Removed {count} documents from the recent list
+	Removed {name} from the recent list	Removed {name} from the recent list
+	Rename	Rename
+	Rename Document	Rename Document
+	Rename…	Rename…
+	Reopen	Reopen
+	Reopen this comment to recover its draft.	Reopen this comment to recover its draft.
+	Repeat Header Rows	Repeat Header Rows
+	Repeat as header row on each page	Repeat as header row on each page
+	Repeated word	Repeated word
+	Replace	Replace
+	Replace as you type	Replace as you type
+	Replace text as you type	Replace text as you type
+	Replace:	Replace:
+	Replay	Replay
+	Reply	Reply
+	Report an issue	Report an issue
+	Report an\nIssue	Report an\nIssue
+	Research	Research
+	Researcher	Researcher
+	Reset	Reset
+	Reset Crop	Reset Crop
+	Reset Default Formatting	Reset Default Formatting
+	Reset Picture	Reset Picture
+	Reset\nGraphic	Reset\nGraphic
+	Reset…	Reset…
+	Resolve	Resolve
+	Resolved	Resolved
+	Restart Each Page	Restart Each Page
+	Restart Each Section	Restart Each Section
+	Restart at 1	Restart at 1
+	Restart list after:	Restart list after:
+	Restrict\nEditing	Restrict\nEditing
+	Result	Result
+	Results	Results
+	Return address labels	Return address labels
+	Return address:	Return address:
+	Reviewing	Reviewing
+	Reviewing Pane	Reviewing Pane
+	Reviewing — edits become suggestions	Reviewing — edits become suggestions
+	Revised document	Revised document
+	Rewind	Rewind
+	Ribbon	Ribbon
+	Ribbon and Quick Access Toolbar:	Ribbon and Quick Access Toolbar:
+	Right	Right
+	Right-to-left	Right-to-left
+	Rotate	Rotate
+	Rotate with shape	Rotate with shape
+	Rotation	Rotation
+	Row	Row
+	Row height is	Row height is
+	Row:	Row:
+	Rows & Columns	Rows & Columns
+	Ruby text:	Ruby text:
+	Rulers	Rulers
+	Rules	Rules
+	Run-in	Run-in
+	Russian	Russian
+	Save	Save
+	Save a copy in another format. Printing goes through a PDF you can print from any viewer.	Save a copy in another format. Printing goes through a PDF you can print from any viewer.
+	Save documents	Save documents
+	Save the document to turn on AutoSave	Save the document to turn on AutoSave
+	Save the document to turn on AutoSave (a file you have only opened isn't rewritten until you save it)	Save the document to turn on AutoSave (a file you have only opened isn't rewritten until you save it)
+	Save these pages as PDF…	Save these pages as PDF…
+	Saved	Saved
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.
+	Saves a .dotx template in your templates folder. It shows up in File › New under Personal.	Saves a .dotx template in your templates folder. It shows up in File › New under Personal.
+	Saving {name} was cancelled, so it is still open and nothing was lost.	Saving {name} was cancelled, so it is still open and nothing was lost.
+	Scale	Scale
+	Scale Drawing	Scale Drawing
+	Scale to paper size	Scale to paper size
+	Screen only. Document backgrounds, printing and exports keep their colours. Dark page and explicit Read Mode colours take precedence.	Screen only. Document backgrounds, printing and exports keep their colours. Dark page and explicit Read Mode colours take precedence.
+	Screen only. Subpixel smoothing makes the edges of page text finer sideways, with faint colour in them, and takes longer to draw. Printing and exports are unchanged.	Screen only. Subpixel smoothing makes the edges of page text finer sideways, with faint colour in them, and takes longer to draw. Printing and exports are unchanged.
+	Screen paper color:	Screen paper color:
+	Screen text smoothing:	Screen text smoothing:
+	Scrolling	Scrolling
+	Search	Search
+	Search Commands	Search Commands
+	Search commands and help	Search commands and help
+	Search document	Search document
+	Section Breaks	Section Breaks
+	See	See
+	Select	Select
+	Select Recipients	Select Recipients
+	Select Table	Select Table
+	Select a picture, shape, chart or table to describe it.	Select a picture, shape, chart or table to describe it.
+	Select a property to change.	Select a property to change.
+	Select a shape, text box or drawing canvas to format it.	Select a shape, text box or drawing canvas to format it.
+	Select recipients first to choose from their fields.	Select recipients first to choose from their fields.
+	Select recipients first to match their fields.	Select recipients first to match their fields.
+	Select text, then tick who can still edit it.	Select text, then tick who can still edit it.
+	Select\nRecipients	Select\nRecipients
+	Send the document straight to the system print dialog, or save a copy in another format below.	Send the document straight to the system print dialog, or save a copy in another format below.
+	Sentence	Sentence
+	Separate text at	Separate text at
+	Separate text with	Separate text with
+	Separator:	Separator:
+	Sepia	Sepia
+	Series name	Series name
+	Series {n}	Series {n}
+	Set As Default	Set As Default
+	Set Proofing Language…	Set Proofing Language…
+	Set as Default	Set as Default
+	Set as default	Set as default
+	Set left- and first-indent with tabs and backspaces	Set left- and first-indent with tabs and backspaces
+	Set the colors in the Text Pane to use custom colors.	Set the colors in the Text Pane to use custom colors.
+	Setting:	Setting:
+	Settings…	Settings…
+	Shading	Shading
+	Shadow	Shadow
+	Shadow, glow and soft edges	Shadow, glow and soft edges
+	Shape Effects	Shape Effects
+	Shape Fill	Shape Fill
+	Shape Outline	Shape Outline
+	Shape Styles	Shape Styles
+	Shape color	Shape color
+	Shapes	Shapes
+	Share	Share
+	Sharpen	Sharpen
+	Sheet {page} of {pages}	Sheet {page} of {pages}
+	Sheets	Sheets
+	Shipping labels	Shipping labels
+	Show	Show
+	Show KeyTips (Alt or F10)	Show KeyTips (Alt or F10)
+	Show Level	Show Level
+	Show Quick Access Toolbar	Show Quick Access Toolbar
+	Show alignment guides when moving pictures and shapes	Show alignment guides when moving pictures and shapes
+	Show all formatting marks	Show all formatting marks
+	Show changes at:	Show changes at:
+	Show changes in:	Show changes in:
+	Show documents with their colours inverted, like View › Switch Modes. Saving, printing and PDFs are unchanged.	Show documents with their colours inverted, like View › Switch Modes. Saving, printing and PDFs are unchanged.
+	Show every bibliography field	Show every bibliography field
+	Show in the Styles gallery	Show in the Styles gallery
+	Show only records that will be merged	Show only records that will be merged
+	Show rulers	Show rulers
+	Show the Start screen when Lantern Word starts	Show the Start screen when Lantern Word starts
+	Show the community button in the title bar	Show the community button in the title bar
+	Show the equation in the line of text	Show the equation in the line of text
+	Show the equation on a line of its own	Show the equation on a line of its own
+	Show the mini toolbar when text is selected	Show the mini toolbar when text is selected
+	Show the ribbon	Show the ribbon
+	Show {row}	Show {row}
+	Show/Hide ¶	Show/Hide ¶
+	Show\nComments	Show\nComments
+	Shown as {fonts} · {publisher}	Shown as {fonts} · {publisher}
+	Shown in substitute fonts. Click for details.	Shown in substitute fonts. Click for details.
+	Side\nto Side	Side\nto Side
+	Single label	Single label
+	Size	Size
+	Size (pt):	Size (pt):
+	Size:	Size:
+	Skip citations & bibliography	Skip citations & bibliography
+	Small caps	Small caps
+	Smart quotes instead of straight quotes	Smart quotes instead of straight quotes
+	Smooth scrolling and zooming, and menus and buttons that fade in. Off shows every change at once.	Smooth scrolling and zooming, and menus and buttons that fade in. Off shows every change at once.
+	Soft Edges	Soft Edges
+	Soften	Soften
+	Solid fill	Solid fill
+	Solid line	Solid line
+	Sort	Sort
+	Sort by	Sort by
+	Sort by:	Sort by:
+	Sort order:	Sort order:
+	Source Manager	Source Manager
+	Source code: github.com/Bluetwinklez/lantern-word	Source code: github.com/Bluetwinklez/lantern-word
+	Source type:	Source type:
+	Sources in this document:	Sources in this document:
+	Space	Space
+	Space after	Space after
+	Space after: {pt} pt	Space after: {pt} pt
+	Space before	Space before
+	Space before/after:	Space before/after:
+	Space before: {pt} pt	Space before: {pt} pt
+	Spaces	Spaces
+	Spacing (pt):	Spacing (pt):
+	Spanish (Latin America)	Spanish (Latin America)
+	Spanish (Mexico)	Spanish (Mexico)
+	Spanish (Spain)	Spanish (Spain)
+	Spanish (Uruguay)	Spanish (Uruguay)
+	Specify height	Specify height
+	Speech	Speech
+	Speed	Speed
+	Spelling	Spelling
+	Spelling &\nGrammar	Spelling &\nGrammar
+	Spelling and grammar are checked in {language}.	Spelling and grammar are checked in {language}.
+	Split	Split
+	Split Cells	Split Cells
+	Split Table	Split Table
+	Start Enforcing Protection	Start Enforcing Protection
+	Start Mail Merge	Start Mail Merge
+	Start Mail\nMerge	Start Mail\nMerge
+	Start at:	Start at:
+	Start-up	Start-up
+	Status	Status
+	Status Bar	Status Bar
+	Status bar	Status bar
+	Status bar count:	Status bar count:
+	Status count	Status count
+	Stop	Stop
+	Stop Protection	Stop Protection
+	Stop Recording	Stop Recording
+	Stop color	Stop color
+	Stop recording first	Stop recording first
+	Stopped	Stopped
+	Strikethrough	Strikethrough
+	Stroke {n} of {total}	Stroke {n} of {total}
+	Structures	Structures
+	Studio cover	Studio cover
+	Style	Style
+	Style Color	Style Color
+	Style Inspector	Style Inspector
+	Style Sets	Style Sets
+	Style based on:	Style based on:
+	Style:	Style:
+	Style: {style}	Style: {style}
+	Styles	Styles
+	Styles Pane	Styles Pane
+	Styles:	Styles:
+	Subentry:	Subentry:
+	Submitting print job…	Submitting print job…
+	Subscript	Subscript
+	Suggested	Suggested
+	Suggestions	Suggestions
+	Superscript	Superscript
+	Switch\nModes	Switch\nModes
+	Switch\nWindows	Switch\nWindows
+	Symbol	Symbol
+	Symbols	Symbols
+	Symbol…	Symbol…
+	Synchronous Scrolling	Synchronous Scrolling
+	Synonyms	Synonyms
+	System dictionary	System dictionary
+	TC entry fields	TC entry fields
+	Tab character	Tab character
+	Tab characters	Tab characters
+	Tab leader:	Tab leader:
+	Table	Table
+	Table Properties	Table Properties
+	Table Style Options	Table Style Options
+	Table Styles	Table Styles
+	Table direction	Table direction
+	Table gridlines	Table gridlines
+	Table of Authorities	Table of Authorities
+	Table of Contents	Table of Contents
+	Table of Contents Options	Table of Contents Options
+	Table of Contents Styles	Table of Contents Styles
+	Table of Figures	Table of Figures
+	Table of\nContents	Table of\nContents
+	Table size	Table size
+	Table style	Table style
+	Table styles are edited from Table Design.	Table styles are edited from Table Design.
+	Tables	Tables
+	Tabs	Tabs
+	Task Panes	Task Panes
+	Tell me when a document's missing fonts can be downloaded	Tell me when a document's missing fonts can be downloaded
+	Template	Template
+	Templates	Templates
+	Templates and Add-ins	Templates and Add-ins
+	Text	Text
+	Text Box	Text Box
+	Text Direction	Text Direction
+	Text Effects	Text Effects
+	Text Effects and Typography	Text Effects and Typography
+	Text Fill	Text Fill
+	Text Highlight Color	Text Highlight Color
+	Text Outline	Text Outline
+	Text Pane	Text Pane
+	Text Size	Text Size
+	Text box frame	Text box frame
+	Text cursor	Text cursor
+	Text direction	Text direction
+	Text in a missing font is shown in another font, so it may not look as it was written. The downloads are free of charge.	Text in a missing font is shown in another font, so it may not look as it was written. The downloads are free of charge.
+	Text indent at:	Text indent at:
+	Text size	Text size
+	Text wrapping	Text wrapping
+	Text:	Text:
+	Text\nBox	Text\nBox
+	Text\nDirection	Text\nDirection
+	That format doesn't keep everything, so the document is still open. Save it as a Lantern Word document (.lword) to go on.	That format doesn't keep everything, so the document is still open. Save it as a Lantern Word document (.lword) to go on.
+	That password isn't right. Check it (passwords are case-sensitive) and try again.	That password isn't right. Check it (passwords are case-sensitive) and try again.
+	That place is no longer in the document.	That place is no longer in the document.
+	The clipboard is empty.	The clipboard is empty.
+	The comment was removed. Its draft could not be saved.	The comment was removed. Its draft could not be saved.
+	The document changed while the file dialog was open.	The document changed while the file dialog was open.
+	The document has no bookmarks yet.	The document has no bookmarks yet.
+	The document or selection changed. Check again to continue.	The document or selection changed. Check again to continue.
+	The document will be saved with a password. Save it to protect it.	The document will be saved with a password. Save it to protect it.
+	The document you are editing keeps the names and dates; only the saved file leaves them out.	The document you are editing keeps the names and dates; only the saved file leaves them out.
+	The new style takes the formatting of the current paragraph.	The new style takes the formatting of the current paragraph.
+	The number must be a divisor of {max}.	The number must be a divisor of {max}.
+	The number must be between 1 and {max}.	The number must be between 1 and {max}.
+	The password is optional; without it anyone can stop the protection.	The password is optional; without it anyone can stop the protection.
+	The password is removed. Save the document to keep the change.	The password is removed. Save the document to keep the change.
+	The passwords don't match.	The passwords don't match.
+	The picture on the clipboard couldn't be read: {error}	The picture on the clipboard couldn't be read: {error}
+	The preview could not be drawn	The preview could not be drawn
+	The recipient-list field that fills each part of an address block and greeting line.	The recipient-list field that fills each part of an address block and greeting line.
+	The spelling and grammar check is complete.	The spelling and grammar check is complete.
+	The spelling and hyphenation data Lantern Word uses, and their licences.	The spelling and hyphenation data Lantern Word uses, and their licences.
+	The spelling dictionary for {language} couldn't be read, so it isn't checked. File: {file}. Reason: {reason}	The spelling dictionary for {language} couldn't be read, so it isn't checked. File: {file}. Reason: {reason}
+	The text at the insertion point is marked Do not check spelling or grammar.	The text at the insertion point is marked Do not check spelling or grammar.
+	Theme Colors	Theme Colors
+	Theme Fonts	Theme Fonts
+	Themes	Themes
+	Then add it to Lantern Word	Then add it to Lantern Word
+	Then insert:	Then insert:
+	There are no macros yet. Record one to add it here.	There are no macros yet. Record one to add it here.
+	Thesaurus	Thesaurus
+	These marks show even when Show/Hide ¶ is off.	These marks show even when Show/Hide ¶ is off.
+	These merge fields aren't in the recipient list:	These merge fields aren't in the recipient list:
+	Thickness	Thickness
+	This cannot be undone. Your original file stays unchanged.	This cannot be undone. Your original file stays unchanged.
+	This comment is resolved. Reopen it to save the draft.	This comment is resolved. Reopen it to save the draft.
+	This document	This document
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.
+	This document has no bookmarks.	This document has no bookmarks.
+	This document has no custom properties.	This document has no custom properties.
+	This document only?	This document only?
+	This password type isn't supported.	This password type isn't supported.
+	This section	This section
+	Title:	Title:
+	To:	To:
+	Today	Today
+	Tools	Tools
+	Top	Top
+	Touchpad scroll speed:	Touchpad scroll speed:
+	Track Changes Options	Track Changes Options
+	Track Changes: On	Track Changes: On
+	Track formatting	Track formatting
+	Track\nChanges	Track\nChanges
+	Tracking	Tracking
+	Transform	Transform
+	Transparency	Transparency
+	Turkish	Turkish
+	Turning object	Turning object
+	Type	Type
+	Type +2 or -1 to move from the page you are on.	Type +2 or -1 to move from the page you are on.
+	Type a New List…	Type a New List…
+	Type a page number, or +2 / -1.	Type a page number, or +2 / -1.
+	Type a size in any unit, such as 3 cm or 300 px.	Type a size in any unit, such as 3 cm or 300 px.
+	Type a size in any unit, such as 5 cm or 300 px. The other side follows, so the picture keeps its proportions.	Type a size in any unit, such as 5 cm or 300 px. The other side follows, so the picture keeps its proportions.
+	Type equations in LaTeX	Type equations in LaTeX
+	Type equations in the linear format (UnicodeMath)	Type equations in the linear format (UnicodeMath)
+	Type normal (non-math) text in the equation	Type normal (non-math) text in the equation
+	Type the categories down the side and a column of values per series.	Type the categories down the side and a column of values per series.
+	Type the password to stop the protection.	Type the password to stop the protection.
+	Type the recipients, or load them from a file.	Type the recipients, or load them from a file.
+	Type:	Type:
+	Typing	Typing
+	Typing replaces selected text	Typing replaces selected text
+	Underline	Underline
+	Underline Color	Underline Color
+	Undo History	Undo History
+	Ungroup	Ungroup
+	Unicode	Unicode
+	Update Table	Update Table
+	Update check is not supported in the web browser.	Update check is not supported in the web browser.
+	Update fields before printing	Update fields before printing
+	Update to Match	Update to Match
+	Update to Match Selection	Update to Match Selection
+	Updates are off in this window: Lantern Word was started with another program's AppImage settings. Start Lantern Word from its own menu entry to update it.	Updates are off in this window: Lantern Word was started with another program's AppImage settings. Start Lantern Word from its own menu entry to update it.
+	Use a key combination with Ctrl, Alt or a function key.	Use a key combination with Ctrl, Alt or a function key.
+	Use an Existing List…	Use an Existing List…
+	Use the Insert key to switch overtype on and off	Use the Insert key to switch overtype on and off
+	Use the current style set and theme for all new documents?	Use the current style set and theme for all new documents?
+	Use this formatting as the default for:	Use this formatting as the default for:
+	User name:	User name:
+	User templates:	User templates:
+	Value	Value
+	Value:	Value:
+	Vertical	Vertical
+	Vertical alignment	Vertical alignment
+	View	View
+	View Gridlines	View Gridlines
+	View Side by Side	View Side by Side
+	View and edit the document's custom properties.	View and edit the document's custom properties.
+	Views	Views
+	Visual effects	Visual effects
+	Wait for the print job to finish submitting before closing.	Wait for the print job to finish submitting before closing.
+	Waiting for Zotero…	Waiting for Zotero…
+	Watermark	Watermark
+	Web Layout	Web Layout
+	Web\nLayout	Web\nLayout
+	Weight	Weight
+	Whole document	Whole document
+	Width	Width
+	Width:	Width:
+	Window	Window
+	With:	With:
+	Word Count	Word Count
+	Word level	Word level
+	Words only	Words only
+	Wrap Text	Wrap Text
+	Wrap Text Sides	Wrap Text Sides
+	Wrap\nText	Wrap\nText
+	Write & Insert Fields	Write & Insert Fields
+	Write a reply	Write a reply
+	Yes	Yes
+	You can also right-click the count in the status bar to change it.	You can also right-click the count in the status bar to change it.
+	Your languages	Your languages
+	Your own dictionary	Your own dictionary
+	Your system has animation effects turned off.	Your system has animation effects turned off.
+	Your system has animation effects turned on.	Your system has animation effects turned on.
+	Zoom	Zoom
+	Zoom In	Zoom In
+	Zoom Out	Zoom Out
+	Zoom to	Zoom to
+	Zotero	Zotero
+	Zotero: cancelled	Zotero: cancelled
+	Zotero: done	Zotero: done
+	cm	cm
+	development build	development build
+	https://github.com/Bluetwinklez/lantern-word	https://github.com/Bluetwinklez/lantern-word
+	mm	mm
+	pi	pi
+	pt	pt
+	select a picture first	select a picture first
+	set your name in File › Options	set your name in File › Options
+	{added}; {count} couldn't be read: {names}	{added}; {count} couldn't be read: {names}
+	{added}; {n} skipped (limit {max})	{added}; {n} skipped (limit {max})
+	{chars} characters	{chars} characters
+	{chars} characters (no spaces)	{chars} characters (no spaces)
+	{count} items highlighted	{count} items highlighted
+	{count} of {total} pages will print	{count} of {total} pages will print
+	{count} of {total} recipients will be merged.	{count} of {total} recipients will be merged.
+	{field}, record {n}	{field}, record {n}
+	{key}+Click to follow link	{key}+Click to follow link
+	{kind}, {columns} × {rows}, {size} ({paper})	{kind}, {columns} × {rows}, {size} ({paper})
+	{language} (default)	{language} (default)
+	{language} (dictionary unreadable)	{language} (dictionary unreadable)
+	{language} (no dictionary)	{language} (no dictionary)
+	{language} is now the document's default language.	{language} is now the document's default language.
+	{language} proofing isn't installed.	{language} proofing isn't installed.
+	{language}: Lantern Word doesn't check spelling or grammar in this language yet.	{language}: Lantern Word doesn't check spelling or grammar in this language yet.
+	{language}: no dictionary found	{language}: no dictionary found
+	{language}: {file}	{language}: {file}
+	{language}: {file} (unreadable: {reason})	{language}: {file} (unreadable: {reason})
+	{names} and {n} more	{names} and {n} more
+	{name}   {height} × {width} in	{name}   {height} × {width} in
+	{name}   {height} × {width} mm	{name}   {height} × {width} mm
+	{name} can't keep all formatting. Save as a Lantern Word document (.lword) to turn on AutoSave.	{name} can't keep all formatting. Save as a Lantern Word document (.lword) to turn on AutoSave.
+	{name} options	{name} options
+	{n} KB	{n} KB
+	{n} MB	{n} MB
+	{n} entries marked.	{n} entries marked.
+	{n} lines	{n} lines
+	{n} pt	{n} pt
+	{paper}   {width} × {height}	{paper}   {width} × {height}
+	{selected} of {chars} characters	{selected} of {chars} characters
+	{selected} of {chars} characters (no spaces)	{selected} of {chars} characters (no spaces)
+	{selected} of {words} words	{selected} of {words} words
+	{size} pt	{size} pt
+	{status} (not compared: {items})	{status} (not compared: {items})
+	{version} ({build})	{version} ({build})
+	{width} × {height} mm	{width} × {height} mm
+	{width} × {height} pixels	{width} × {height} pixels
+	{words} words	{words} words
+	×	×
+	“{text}” ({row}, {series}) isn't a number.	“{text}” ({row}, {series}) isn't a number.
