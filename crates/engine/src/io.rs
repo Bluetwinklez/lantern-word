@@ -1105,8 +1105,8 @@ impl std::fmt::Display for ChangedOnDisk {
 impl std::error::Error for ChangedOnDisk {}
 
 /// Write `bytes` to `path` as [`save_path_with`] does, and return the written file's stamp. With
-/// `unchanged`, only while the file at `path` still has that stamp, checked once the new bytes
-/// are ready, just before they replace it (AutoSave, #7069): otherwise nothing is written.
+/// `unchanged`, only while the file at `path` still has that stamp, checked when the new bytes
+/// are ready and before every replacement attempt (AutoSave, #7069).
 #[cfg(not(target_arch = "wasm32"))]
 fn write_checked(path: &std::path::Path, bytes: &[u8], unchanged: Option<FileStamp>) -> Result<FileStamp, CmdError> {
     let name = || path.file_name().map_or_else(|| path.to_string_lossy(), |n| n.to_string_lossy()).to_string();
@@ -1160,8 +1160,16 @@ impl StagedSave {
 
     pub(crate) fn commit(self) -> Result<FileStamp, String> {
         crate::file_access::check_write(&self.path.to_string_lossy())?;
-        check_save_stamp(&self.path, self.unchanged).map_err(|e| e.to_string())?;
-        let meta = self.replacement.commit().map_err(|e| format!("{}: {e}", self.path.display()))?;
+        let meta = self
+            .replacement
+            .commit(|| check_save_stamp(&self.path, self.unchanged).map_err(std::io::Error::other))
+            .map_err(|e| {
+                if let Some(check) = e.get_ref().and_then(|inner| inner.downcast_ref::<CmdError>()) {
+                    check.to_string()
+                } else {
+                    format!("{}: {e}", self.path.display())
+                }
+            })?;
         Ok(FileStamp::of(&meta))
     }
 }

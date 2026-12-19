@@ -12,6 +12,8 @@ use crate::printing::{PrintJobSpec, finish_submit};
 
 use super::WordApp;
 
+type AutoSaveWorkers = (mpsc::Sender<()>, mpsc::Receiver<()>);
+
 struct PendingSave {
     key: AutoSaveKey,
     roots: Option<Arc<file_access::AutomationRoots>>,
@@ -44,6 +46,7 @@ struct PendingPrintRender {
 pub(crate) struct State {
     enabled: bool,
     pending: HashMap<u64, PendingSave>,
+    workers: Option<AutoSaveWorkers>,
     manual: HashMap<u64, ManualSave>,
     exports: Vec<PendingExport>,
     print_render: Option<PendingPrintRender>,
@@ -52,6 +55,19 @@ pub(crate) struct State {
 impl WordApp {
     pub(super) fn enable_background_autosave(&mut self) {
         self.background_autosave.enabled = true;
+    }
+
+    /// Let outstanding AutoSave workers release their staged files before the process exits.
+    pub fn finish_autosaves(&mut self) {
+        let state = &mut self.background_autosave;
+        state.enabled = false;
+        state.pending.clear();
+        if let Some((sender, receiver)) = state.workers.take() {
+            // Each worker holds a sender until it has dropped its result channel, even if
+            // its document was closed or a manual save already superseded its result.
+            drop(sender);
+            let _ = receiver.recv();
+        }
     }
 
     pub(crate) fn manual_save_pending(&self, document: u64) -> bool {
@@ -348,6 +364,7 @@ impl WordApp {
         let roots = file_access::current();
         let worker_roots = roots.clone();
         let (tx, rx) = mpsc::channel();
+        let worker = self.background_autosave.workers.get_or_insert_with(mpsc::channel).0.clone();
         self.host.jobs().spawn(
             "document-autosave",
             Box::new(move || {
@@ -356,7 +373,9 @@ impl WordApp {
                 }))
                 .unwrap_or_else(|_| Err("the AutoSave worker panicked".into()));
                 let _ = tx.send(result);
+                drop(tx);
                 wake.request_repaint();
+                drop(worker);
             }),
         );
         self.background_autosave.pending.insert(document, PendingSave { key, roots, result: rx });

@@ -7,10 +7,14 @@
 //! the error says to use Save As to another folder or to give Lantern Word access to this one. Only
 //! a destination that doesn't exist yet, so has no previous version to lose, is created directly;
 //! a failed direct write removes it again.
+use std::collections::HashSet;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
+
+const TEMP_PREFIX: &str = ".lantern-word-save-";
 
 /// Writes `bytes` safely to `path`, replacing an existing destination atomically via a
 /// temporary file. If the destination's folder refuses the temporary file, a new file
@@ -19,10 +23,10 @@ pub(super) fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
     write_checked(path, bytes, || Ok(())).map(|_| ())
 }
 
-/// [`write`], calling `check` once the new bytes are ready, just before they replace (or create)
+/// [`write`], calling `check` once the new bytes are ready, before each attempt to replace (or create)
 /// the destination: an error from it leaves the destination as it was. Returns the new file's
 /// metadata as it was put in place (a rename keeps its size and modified time).
-pub(super) fn write_checked(path: &Path, bytes: &[u8], check: impl FnOnce() -> io::Result<()>) -> io::Result<fs::Metadata> {
+pub(super) fn write_checked(path: &Path, bytes: &[u8], check: impl FnMut() -> io::Result<()>) -> io::Result<fs::Metadata> {
     let permissions = permissions(path)?;
     replace_with(path, permissions.is_some(), check, |file| write_contents(file, bytes, permissions)).map_err(explain)
 }
@@ -41,8 +45,7 @@ fn write_contents(file: &mut File, bytes: &[u8], permissions: Option<fs::Permiss
     if let Some(permissions) = permissions {
         keep_permissions(file.set_permissions(permissions))?;
     }
-    // Synchronize the prepared file before replacing the destination. Directory durability
-    // and network-filesystem/power-loss guarantees are outside this operation's contract.
+    // Synchronize the prepared file before replacing the destination.
     sync_file(file)
 }
 
@@ -66,8 +69,8 @@ impl PreparedReplacement {
         Ok(Self { temp, path: path.to_path_buf() })
     }
 
-    pub(super) fn commit(self) -> io::Result<fs::Metadata> {
-        self.temp.commit(&self.path).map_err(explain)
+    pub(super) fn commit(self, check: impl FnMut() -> io::Result<()>) -> io::Result<fs::Metadata> {
+        self.temp.commit(&self.path, check).map_err(explain)
     }
 }
 
@@ -132,7 +135,7 @@ fn not_supported(e: &io::Error) -> bool {
 fn replace_with(
     path: &Path,
     private: bool,
-    check: impl FnOnce() -> io::Result<()>,
+    mut check: impl FnMut() -> io::Result<()>,
     prepare: impl FnOnce(&mut File) -> io::Result<()>,
 ) -> io::Result<fs::Metadata> {
     let mut temp = match Temporary::create(path, private) {
@@ -147,8 +150,7 @@ fn replace_with(
         Err(e) => return Err(e),
     };
     prepare(temp.file()?)?;
-    check()?;
-    PreparedReplacement { temp, path: path.to_path_buf() }.commit()
+    PreparedReplacement { temp, path: path.to_path_buf() }.commit(check)
 }
 
 /// No temporary file may be created beside `path` (`refused` says why). A file that doesn't exist
@@ -226,6 +228,105 @@ struct Temporary {
     committed: bool,
 }
 
+fn parent(path: &Path) -> &Path {
+    path.parent().filter(|dir| !dir.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."))
+}
+
+fn temp_owner(name: &str) -> Option<u32> {
+    let (pid, sequence) = name.strip_prefix(TEMP_PREFIX)?.strip_suffix(".tmp")?.split_once('-')?;
+    let owner: u32 = pid.parse().ok()?;
+    let id: u64 = sequence.parse().ok()?;
+    (owner != 0 && pid == owner.to_string() && sequence == id.to_string()).then_some(owner)
+}
+
+/// Query local processes only when there are abandoned-file candidates. An unavailable or
+/// unparseable process list leaves the candidates alone.
+fn running_pids() -> Option<HashSet<u32>> {
+    #[cfg(unix)]
+    let output = std::process::Command::new("/bin/ps").args(["-A", "-o", "pid="]).output().ok()?;
+    #[cfg(windows)]
+    let output = {
+        use std::os::windows::process::CommandExt;
+        let system_root = PathBuf::from(std::env::var_os("SystemRoot")?);
+        if !system_root.is_absolute() {
+            return None;
+        }
+        std::process::Command::new(system_root.join("System32/WindowsPowerShell/v1.0/powershell.exe"))
+            .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", "Get-Process -ErrorAction Stop | ForEach-Object { $_.Id }"])
+            .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
+            .output()
+            .ok()?
+    };
+    #[cfg(not(any(unix, windows)))]
+    return None;
+    #[cfg(any(unix, windows))]
+    {
+        if !output.status.success() {
+            return None;
+        }
+        let rows = String::from_utf8_lossy(&output.stdout);
+        let pids: HashSet<u32> = rows
+            .lines()
+            .map(str::trim)
+            .filter(|row| !row.is_empty())
+            .map(|pid| pid.parse().ok())
+            .collect::<Option<_>>()?;
+        pids.contains(&std::process::id()).then_some(pids)
+    }
+}
+
+fn sweep_stale(destination: &Path, processes: impl FnOnce() -> Option<HashSet<u32>>) {
+    let dir = parent(destination);
+    if crate::file_access::check_read(&dir.to_string_lossy()).is_err() {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(dir) else { return };
+    let candidates: Vec<_> = entries
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.file_name();
+            let pid = temp_owner(name.to_str()?)?;
+            if pid == std::process::id() || !entry.file_type().ok()?.is_file() {
+                return None;
+            }
+            Some((entry.path(), pid))
+        })
+        .collect();
+    if candidates.is_empty() {
+        return;
+    }
+    let Some(pids) = processes() else { return };
+    let destination = match fs::canonicalize(destination) {
+        Ok(path) => Some(path),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+        Err(_) => return,
+    };
+    for (path, pid) in candidates {
+        if !pids.contains(&pid)
+            && crate::file_access::check_write(&path.to_string_lossy()).is_ok()
+            && fs::canonicalize(&path).is_ok_and(|candidate| Some(&candidate) != destination.as_ref())
+        {
+            let _ = fs::remove_file(path);
+        }
+    }
+}
+
+fn retry_rename(mut check: impl FnMut() -> io::Result<()>, mut rename: impl FnMut() -> io::Result<()>) -> io::Result<()> {
+    for delay in [10, 20, 40, 80, 160] {
+        check()?;
+        match rename() {
+            Err(e) if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::ResourceBusy)
+                || (cfg!(windows) && matches!(e.raw_os_error(), Some(32 | 33))) =>
+            {
+                std::thread::sleep(Duration::from_millis(delay));
+            }
+            result => return result,
+        }
+    }
+    check()?;
+    rename()
+}
+
 impl Temporary {
     /// `private`: create the file readable by its owner only (0600) rather than with the default
     /// mode (0666 less the umask).
@@ -234,10 +335,11 @@ impl Temporary {
         if destination.file_name().is_none() {
             return Err(io::Error::new(io::ErrorKind::InvalidInput, "save destination needs a file name"));
         }
+        sweep_stale(destination, running_pids);
         // A short name also works beside a destination already at the filename-length limit.
         for _ in 0..128 {
             let id = NEXT.fetch_add(1, Ordering::Relaxed);
-            let path = destination.with_file_name(format!(".lantern-word-save-{}-{id}.tmp", std::process::id()));
+            let path = destination.with_file_name(format!("{TEMP_PREFIX}{}-{id}.tmp", std::process::id()));
             let mut options = OpenOptions::new();
             options.write(true).create_new(true);
             #[cfg(unix)]
@@ -263,11 +365,22 @@ impl Temporary {
     /// Put the file in place of `destination`; returns its metadata as it went in. It is closed
     /// first, before replacement and before the metadata is read: Windows settles a file's
     /// last-write time only once its writing handles close, and a rename keeps it.
-    fn commit(mut self, destination: &Path) -> io::Result<fs::Metadata> {
+    fn commit(mut self, destination: &Path, check: impl FnMut() -> io::Result<()>) -> io::Result<fs::Metadata> {
         drop(self.file.take());
         let meta = fs::metadata(&self.path)?;
-        fs::rename(&self.path, destination)?;
+        retry_rename(check, || fs::rename(&self.path, destination))?;
         self.committed = true;
+        // The replacement is already visible. A directory flush failure cannot undo it.
+        #[cfg(unix)]
+        if let Err(e) = File::open(parent(destination)).and_then(|dir| {
+            #[cfg(target_vendor = "apple")]
+            let result = rustix::fs::fsync(&dir).map_err(io::Error::from);
+            #[cfg(not(target_vendor = "apple"))]
+            let result = dir.sync_all();
+            result
+        }) {
+            log::warn!("save: could not synchronize the destination directory: {e}");
+        }
         Ok(meta)
     }
 }
@@ -304,6 +417,59 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn stale_temp_swept() {
+        let d = Scratch::new();
+        let stale = d.0.join(format!("{TEMP_PREFIX}{}-0.tmp", u32::MAX));
+        let destination = d.0.join(format!("{TEMP_PREFIX}{}-1.tmp", u32::MAX));
+        let live = d.0.join(format!("{TEMP_PREFIX}{}-0.tmp", u32::MAX - 1));
+        let current = d.0.join(format!("{TEMP_PREFIX}{}-0.tmp", std::process::id()));
+        let unrelated = d.0.join(format!("{TEMP_PREFIX}{}-copy.tmp", u32::MAX));
+        for path in [&stale, &destination, &live, &current, &unrelated] {
+            fs::write(path, b"save").unwrap();
+        }
+
+        sweep_stale(&destination, || None);
+        assert!(stale.is_file());
+        sweep_stale(&destination, || Some(HashSet::from([u32::MAX - 1])));
+
+        assert!(!stale.exists());
+        for path in [destination, live, current, unrelated] {
+            assert_eq!(fs::read(path).unwrap(), b"save");
+        }
+    }
+
+    #[test]
+    fn transient_lock_retried() {
+        let d = Scratch::new();
+        let original = d.target();
+        let staged = d.0.join("staged");
+        fs::write(&original, b"original").unwrap();
+        fs::write(&staged, b"replacement").unwrap();
+        let mut checks = 0;
+        let mut attempts = 0;
+        retry_rename(
+            || {
+                assert_eq!(fs::read(&original)?, b"original");
+                checks += 1;
+                Ok(())
+            },
+            || {
+                attempts += 1;
+                if attempts == 1 {
+                    #[cfg(windows)]
+                    return Err(io::Error::from_raw_os_error(32));
+                    #[cfg(not(windows))]
+                    return Err(io::ErrorKind::WouldBlock.into());
+                }
+                fs::rename(&staged, &original)
+            },
+        )
+        .unwrap();
+        assert_eq!((checks, attempts), (2, 2));
+        assert_eq!(fs::read(&original).unwrap(), b"replacement");
     }
 
     #[test]
@@ -355,9 +521,9 @@ mod tests {
         first.file().unwrap().sync_all().unwrap();
         second.file().unwrap().sync_all().unwrap();
         assert_eq!(fs::read(&path).unwrap(), b"Original bytes.");
-        first.commit(&path).unwrap();
+        first.commit(&path, || Ok(())).unwrap();
         assert_eq!(fs::read(&path).unwrap(), b"First complete save.");
-        second.commit(&path).unwrap();
+        second.commit(&path, || Ok(())).unwrap();
         assert_eq!(fs::read(&path).unwrap(), b"Second complete save.");
         assert_eq!(fs::read_dir(&d.0).unwrap().count(), 1);
     }
