@@ -31,6 +31,18 @@ impl WordApp {
         self.post_status(s.into(), STATUS_MS, Tone::Neutral);
     }
 
+    /// Show the localized error while keeping the original diagnostic for command clients.
+    pub(super) fn status_engine_error(&mut self, error: &lantern_word_engine::CmdError, interactive: bool) -> String {
+        let message = i18n::engine_error(error);
+        if interactive {
+            self.status(message.clone());
+            message
+        } else {
+            self.status(message);
+            error.to_string()
+        }
+    }
+
     /// A status message that stays [`STATUS_LONG_MS`] instead of the usual six seconds.
     pub fn status_long(&mut self, s: impl Into<String>) {
         self.post_status(s.into(), STATUS_LONG_MS, Tone::Neutral);

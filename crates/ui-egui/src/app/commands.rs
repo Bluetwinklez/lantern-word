@@ -92,7 +92,7 @@ impl WordApp {
         let empty_comment = id == "review.newComment" && params.get("text").and_then(Value::as_str).is_none_or(|t| t.trim().is_empty());
         let applied = applied_font(id, &params);
         let previous = std::mem::replace(&mut self.user_origin, true);
-        let r = if bitmap_if_empty { self.execute_command(id, params, true) } else { self.execute_user(id, params) };
+        let r = if bitmap_if_empty { self.execute_command_with_open(id, &params, true, None, true) } else { self.execute_user(id, params) };
         self.user_origin = previous;
         if empty_comment
             && let Ok(v) = &r
@@ -201,7 +201,7 @@ impl WordApp {
     /// Run a command for a script or an agent (control channel, MCP bridge): never asks first.
     /// UI-level commands (`ui.*`) are handled here, the rest by the engine.
     pub fn execute(&mut self, id: &str, params: Value) -> Result<Value, String> {
-        self.execute_command(id, params, false)
+        self.execute_command_with_open(id, &params, false, None, false)
     }
 
     /// Resolving a comment saves the text typed in an open edit of its thread first and flushes
@@ -240,11 +240,9 @@ impl WordApp {
         }
     }
 
-    fn execute_command(&mut self, id: &str, params: Value, bitmap_if_empty: bool) -> Result<Value, String> {
-        self.execute_command_with_open(id, &params, bitmap_if_empty, None)
-    }
-
-    fn execute_command_with_open(&mut self, id: &str, params: &Value, bitmap_if_empty: bool, input: Option<PreparedOpen>) -> Result<Value, String> {
+    fn execute_command_with_open(
+        &mut self, id: &str, params: &Value, bitmap_if_empty: bool, input: Option<PreparedOpen>, interactive: bool,
+    ) -> Result<Value, String> {
         self.clear_command_targets(id);
         if let Some(error) = self.document_required_error(id) {
             return Err(error);
@@ -295,8 +293,8 @@ impl WordApp {
             let name = if id == "file.exportPdf" && !has_pdf_suffix { format!("{name}.pdf") } else { name };
             // `copy` (File › Export, #6131) writes a copy: the document keeps its unsaved changes,
             // its name and its save stamps, as for a PDF.
-            let pdf_a = lantern_word_engine::cmd::file::pdf_a_option(params, &name).map_err(|e| e.to_string())?;
-            let pdf_ua = lantern_word_engine::cmd::file::pdf_ua_option(params, &name).map_err(|e| e.to_string())?;
+            let pdf_a = lantern_word_engine::cmd::file::pdf_a_option(params, &name).map_err(|e| self.status_engine_error(&e, interactive))?;
+            let pdf_ua = lantern_word_engine::cmd::file::pdf_ua_option(params, &name).map_err(|e| self.status_engine_error(&e, interactive))?;
             let as_copy = self.copy_save(id, &name, params)?;
             // A save with a password encrypts this and later saves (`file.save`'s `password`).
             if matches!(id, "file.save" | "file.saveAs")
@@ -340,7 +338,7 @@ impl WordApp {
                 pdf_ua,
                 ..lantern_word_engine::cmd::file::export_options(&self.session, params)
             };
-            let bytes = match lantern_word_engine::io::save_bytes_with(&name, &self.session.doc, password, &opts) {
+            let bytes = match lantern_word_engine::io::encode_save(&name, &self.session.doc, password, &opts) {
                 Ok(bytes) => bytes,
                 Err(error) => {
                     (
@@ -350,7 +348,7 @@ impl WordApp {
                         self.session.doc.core.modified,
                         self.session.doc.core.revision,
                     ) = before_stamp;
-                    return Err(error);
+                    return Err(self.status_engine_error(&error, interactive));
                 }
             };
             self.restore_copy_stamps(as_copy, &before_stamp);
@@ -414,7 +412,6 @@ impl WordApp {
         {
             return paste_picture::insert_bitmap(self, &png);
         }
-        let r = r.map_err(|e| e.to_string());
         self.interrupt_ime_after_replacement(body_epoch, math_session, composing_before);
         // Copy and Cut put what they took on the system clipboard, whichever control ran them
         // (the ribbon, a context menu, the native menu, or the Cmd+C/X event). Only the key event
@@ -459,10 +456,7 @@ impl WordApp {
         }
         self.after_command(id, r.is_ok() && stroke_undo_keeps_view);
         panes::after_comment_command(self, id, r.is_ok());
-        if let Err(e) = &r {
-            self.status(e.clone());
-        }
-        r
+        r.map_err(|error| self.status_engine_error(&error, interactive))
     }
 
     /// Web: store a font added from bytes, or forget the removed ones ([`Services::store_font`]).
@@ -549,7 +543,7 @@ impl WordApp {
         let can_retry = matches!(id, "file.open" | "file.newFromTemplate");
         #[cfg(not(target_arch = "wasm32"))]
         let background = input.is_some();
-        let r = self.execute_command_with_open(id, &params, false, input);
+        let r = self.execute_command_with_open(id, &params, false, input, true);
         if let Err(e) = &r
             && can_retry
         {
@@ -1297,13 +1291,7 @@ impl WordApp {
             }
             "export" => {
                 let ext = pending.unwrap_or_else(|| "pdf".into());
-                let file_ext = crate::print_page::export_file_ext(&ext).to_string();
-                let mut request =
-                    PickRequest::save("export").file_name(format!("{}.{}", self.title_stem(), file_ext)).suggested_extension(file_ext.clone());
-                // The chosen format's type, so the chooser's type menu shows it (as `export_dialog` does).
-                if let Some(&(label, _)) = crate::print_page::EXPORT_FORMATS.iter().find(|&&(_, e)| e == ext) {
-                    request = request.filter(tl!(label), &[file_ext.as_str()]);
-                }
+                let request = self.export_request(&ext);
                 (request, file_dialogs::AfterPick::Export { ext })
             }
             _ => (PickRequest::open("document"), file_dialogs::AfterPick::OpenDocument { document }),

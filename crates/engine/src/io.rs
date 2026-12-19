@@ -3,6 +3,8 @@
 
 use lantern_word_doc::Document;
 
+use crate::{CmdError, ErrorCode};
+
 #[cfg(not(target_arch = "wasm32"))]
 mod safe_save;
 
@@ -186,15 +188,17 @@ pub fn can_encrypt(name: &str) -> bool {
 /// Open a password-protected ODT package (ODF 1.3 Part 2 §3.4). The errors for a missing or
 /// wrong password are the `.docx` reader's texts, so [`needs_password`] and [`wrong_password`]
 /// recognise them.
-fn open_encrypted_odt(bytes: &[u8], password: Option<&str>, page: &lantern_word_doc::SectionProps) -> Result<Document, String> {
-    let pw = password.ok_or_else(|| format!("ODT: {}", lantern_word_docx::PASSWORD_REQUIRED))?;
-    let plain = lantern_word_formats::odt::decrypt(bytes, pw).map_err(|e| match e {
-        lantern_word_formats::odt::CryptError::WrongPassword => format!("ODT: {}", lantern_word_docx::WRONG_PASSWORD),
-        other => other.to_string(),
+fn open_encrypted_odt(bytes: &[u8], password: Option<&str>, page: &lantern_word_doc::SectionProps) -> Result<Document, CmdError> {
+    let pw = password.ok_or_else(|| CmdError::Failed(format!("ODT: {}", lantern_word_docx::PASSWORD_REQUIRED)))?;
+    let plain = lantern_word_formats::odt::decrypt(bytes, pw).map_err(|e| {
+        CmdError::Failed(match e {
+            lantern_word_formats::odt::CryptError::WrongPassword => format!("ODT: {}", lantern_word_docx::WRONG_PASSWORD),
+            other => other.to_string(),
+        })
     })?;
     match crate::io_ext::open("odt", &plain, page) {
-        Some(r) => r,
-        None => Err("ODT: no reader".into()),
+        Some(r) => r.map_err(CmdError::Failed),
+        None => Err(ErrorCode::OdtReaderUnavailable.into()),
     }
 }
 
@@ -245,15 +249,15 @@ pub fn region_page(region: &lantern_word_geom::Region) -> lantern_word_doc::Sect
 /// [`open_bytes_with`] in `region`: a file that gives no page size opens on the region's paper
 /// (see [`region_page`]); a document with its own page size keeps it.
 pub fn open_bytes_in(name: &str, bytes: &[u8], password: Option<&str>, region: &lantern_word_geom::Region) -> Result<(Document, bool), String> {
-    let (doc, encrypted) = read_open_bytes(name, bytes, password, region, false)?;
+    let (doc, encrypted) = read_open_bytes(name, bytes, password, region, false).map_err(|e| e.to_string())?;
     register_embedded_fonts(decode_embedded_fonts(&doc));
     Ok((doc, encrypted))
 }
 
 pub(crate) fn read_open_bytes(
     name: &str, bytes: &[u8], password: Option<&str>, region: &lantern_word_geom::Region, allow_large: bool,
-) -> Result<(Document, bool), String> {
-    check_open_size(bytes.len() as u64, allow_large)?;
+) -> Result<(Document, bool), CmdError> {
+    check_open_size(bytes.len() as u64, allow_large).map_err(CmdError::Failed)?;
     read_bytes(name, bytes, password, &region_page(region))
 }
 
@@ -295,30 +299,30 @@ fn parse_native_header(bytes: &[u8]) -> Option<NativeHeader<'_>> {
     }
 }
 
-fn read_bytes(name: &str, bytes: &[u8], password: Option<&str>, page: &lantern_word_doc::SectionProps) -> Result<(Document, bool), String> {
+fn read_bytes(name: &str, bytes: &[u8], password: Option<&str>, page: &lantern_word_doc::SectionProps) -> Result<(Document, bool), CmdError> {
     let ext = ext_of(name);
     if let Some(header) = parse_native_header(bytes) {
         return match header {
-            NativeHeader::Current(payload) => read_native_json(name, payload).map(|doc| (doc, false)),
+            NativeHeader::Current(payload) => read_native_json(name, payload).map(|doc| (doc, false)).map_err(CmdError::Failed),
             NativeHeader::NewerVersion(Some(ver)) => {
-                Err(format!("{name}: this document was made by a newer version of Lantern Word (format version {ver})"))
+                Err(ErrorCode::NewerNativeVersion { name: name.into(), version: ver }.into())
             }
-            NativeHeader::NewerVersion(None) => Err(format!("{name}: this document was made by a newer version of Lantern Word")),
-            NativeHeader::Unsupported => Err(format!("{name}: missing or unsupported Lantern Word document header")),
+            NativeHeader::NewerVersion(None) => Err(ErrorCode::NewerNativeDocument(name.into()).into()),
+            NativeHeader::Unsupported => Err(ErrorCode::UnsupportedNativeHeader(name.into()).into()),
         };
     }
     if ext == NATIVE_EXT {
         let trimmed = after_bom(bytes);
         if trimmed.starts_with(b"{") && !trimmed.starts_with(b"{\\rtf") {
-            return read_native_json(name, bytes).map(|doc| (doc, false));
+            return read_native_json(name, bytes).map(|doc| (doc, false)).map_err(CmdError::Failed);
         }
         if bytes.starts_with(ZIP_SIG) {
             return open_by_content(name, &ext, bytes, password, page);
         }
-        return Err(format!("{name}: missing or unsupported Lantern Word document header"));
+        return Err(ErrorCode::UnsupportedNativeHeader(name.into()).into());
     }
     if matches!(ext.as_str(), "docx" | "docm" | "dotx" | "dotm" | "doc" | "dot") && lantern_word_docx::is_encrypted(bytes) {
-        let mut doc = read_docx(bytes, password).map_err(|e| e.to_string())?;
+        let mut doc = read_docx(bytes, password).map_err(|e| CmdError::Failed(e.to_string()))?;
         opened(&mut doc);
         return Ok((doc, true));
     }
@@ -332,15 +336,15 @@ fn read_bytes(name: &str, bytes: &[u8], password: Option<&str>, page: &lantern_w
     }
     let mut doc = match ext.as_str() {
         "doc" | "dot" => {
-            let (mut doc, encrypted) = open_binary_doc(bytes, password)?;
+            let (mut doc, encrypted) = open_binary_doc(bytes, password).map_err(CmdError::Failed)?;
             opened(&mut doc);
             return Ok((doc, encrypted));
         }
         // Plain text goes through the formats importer: BOMs, unmarked UTF-16, Windows-1252.
         "txt" | "text" => lantern_word_formats::txt::import_on(bytes, page),
-        "json" => return read_native_json(name, bytes).map(|doc| (doc, false)),
+        "json" => return read_native_json(name, bytes).map(|doc| (doc, false)).map_err(CmdError::Failed),
         other => match crate::io_ext::open(other, bytes, page) {
-            Some(r) => r?,
+            Some(r) => r.map_err(CmdError::Failed)?,
             None => return open_by_content(name, other, bytes, password, page),
         },
     };
@@ -511,30 +515,36 @@ fn open_by_content(
     bytes: &[u8],
     password: Option<&str>,
     page: &lantern_word_doc::SectionProps,
-) -> Result<(Document, bool), String> {
+) -> Result<(Document, bool), CmdError> {
     let (mut doc, encrypted) = if bytes.starts_with(OLE_SIG) && lantern_word_docx::is_encrypted(bytes) {
-        (read_docx(bytes, password).map_err(|e| e.to_string())?, true)
+        (read_docx(bytes, password).map_err(|e| CmdError::Failed(e.to_string()))?, true)
     } else if bytes.starts_with(ZIP_SIG) {
-        (read_docx(bytes, None).map_err(|e| format!("{name}: not a document Lantern Word can open ({e})"))?, false)
+        let doc = read_docx(bytes, None).map_err(|e| ErrorCode::CannotOpenDocument { name: name.into(), detail: e.to_string() })?;
+        (doc, false)
     } else if bytes.starts_with(OLE_SIG) {
-        open_binary_doc(bytes, password)
-            .map_err(|e| if needs_password(&e) || wrong_password(&e) { e } else { format!("{name}: not a document Lantern Word can open ({e})") })?
+        open_binary_doc(bytes, password).map_err(|e| {
+            if needs_password(&e) || wrong_password(&e) {
+                CmdError::Failed(e)
+            } else {
+                ErrorCode::CannotOpenDocument { name: name.into(), detail: e }.into()
+            }
+        })?
     } else if bytes.starts_with(b"{\\rtf") {
-        (lantern_word_formats::rtf::import(bytes)?, false)
+        (lantern_word_formats::rtf::import(bytes).map_err(CmdError::Failed)?, false)
     } else if is_word_xml(bytes) {
-        (lantern_word_docx::read_xml(bytes).map_err(|e| format!("{name}: {e}"))?, false)
+        (lantern_word_docx::read_xml(bytes).map_err(|e| CmdError::Failed(format!("{name}: {e}")))?, false)
     } else if matches!(ext, "doc" | "dot" | "docx" | "docm" | "dotx" | "dotm" | "rtf") && looks_like_web_page(bytes) {
-        let opened = crate::io_ext::open("html", bytes, page).unwrap_or_else(|| Err(format!("{name}: can't open web pages")));
-        (opened?, false)
+        let opened = crate::io_ext::open("html", bytes, page).ok_or_else(|| ErrorCode::WebPageReaderUnavailable(name.into()))?;
+        (opened.map_err(CmdError::Failed)?, false)
     } else if matches!(ext, "doc" | "dot" | "docx" | "docm" | "dotx" | "dotm" | "rtf") && lantern_word_formats::mht::is_mht(bytes) {
-        let opened = crate::io_ext::open("mht", bytes, page).unwrap_or_else(|| Err(format!("{name}: can't open web archives")));
-        (opened?, false)
+        let opened = crate::io_ext::open("mht", bytes, page).ok_or_else(|| ErrorCode::WebArchiveReaderUnavailable(name.into()))?;
+        (opened.map_err(CmdError::Failed)?, false)
     } else if lantern_word_formats::txt::is_text(bytes) {
         (lantern_word_formats::txt::import_on(bytes, page), false)
     } else if ext.is_empty() {
-        return Err(format!("{name}: not a document or text file Lantern Word can open"));
+        return Err(ErrorCode::UnrecognizedDocument(name.into()).into());
     } else {
-        return Err(format!("{name}: unsupported format `.{ext}` (not a document or text file)"));
+        return Err(ErrorCode::UnsupportedOpenFormat { name: name.into(), extension: ext.into() }.into());
     };
     opened(&mut doc);
     Ok((doc, encrypted))
@@ -547,12 +557,16 @@ pub fn save_bytes(name: &str, doc: &Document) -> Result<Vec<u8>, String> {
 
 /// [`save_bytes`] with export options (Print Markup).
 pub fn save_bytes_opts(name: &str, doc: &Document, opts: &ExportOptions) -> Result<Vec<u8>, String> {
+    encode_bytes(name, doc, opts).map_err(|e| e.to_string())
+}
+
+fn encode_bytes(name: &str, doc: &Document, opts: &ExportOptions) -> Result<Vec<u8>, CmdError> {
     let ext = ext_of(name);
     if opts.pdf_a.is_some() && ext != "pdf" {
-        return Err("PDF/A requires a .pdf output".into());
+        return Err(ErrorCode::PdfARequiresPdf.into());
     }
     if opts.pdf_ua && ext != "pdf" {
-        return Err("PDF/UA requires a .pdf output".into());
+        return Err(ErrorCode::PdfUaRequiresPdf.into());
     }
     match ext.as_str() {
         // List paragraphs get their label and a tab, as in Word's plain-text save.
@@ -563,12 +577,12 @@ pub fn save_bytes_opts(name: &str, doc: &Document, opts: &ExportOptions) -> Resu
         NATIVE_EXT | "json" => {
             // Keep bare JSON for existing files and callers that explicitly request .json.
             let mut bytes = if ext == NATIVE_EXT { NATIVE_HEADER.to_vec() } else { Vec::new() };
-            serde_json::to_writer_pretty(&mut bytes, doc).map_err(|e| e.to_string())?;
+            serde_json::to_writer_pretty(&mut bytes, doc).map_err(|e| CmdError::Failed(e.to_string()))?;
             Ok(bytes)
         }
         other => match crate::io_ext::save(other, doc, opts) {
-            Some(r) => r,
-            None => Err(format!("{name}: can't save as `.{other}`")),
+            Some(r) => r.map_err(CmdError::Failed),
+            None => Err(ErrorCode::UnsupportedSaveFormat { name: name.into(), extension: other.into() }.into()),
         },
     }
 }
@@ -576,13 +590,18 @@ pub fn save_bytes_opts(name: &str, doc: &Document, opts: &ExportOptions) -> Resu
 /// [`save_bytes`], encrypted with `password` when there is one and the format is a Word package
 /// or OpenDocument text file (.odt, .ott); other formats are copies and are written as they are.
 pub fn save_bytes_with(name: &str, doc: &Document, password: Option<&str>, opts: &ExportOptions) -> Result<Vec<u8>, String> {
+    encode_save(name, doc, password, opts).map_err(|e| e.to_string())
+}
+
+/// Encode a save for callers that need the engine's error code.
+pub fn encode_save(name: &str, doc: &Document, password: Option<&str>, opts: &ExportOptions) -> Result<Vec<u8>, CmdError> {
     if opts.pdf_a.is_some() && password.is_some() {
-        return Err("PDF/A cannot be encrypted".into());
+        return Err(ErrorCode::PdfACannotEncrypt.into());
     }
-    let bytes = save_bytes_opts(name, doc, opts)?;
+    let bytes = encode_bytes(name, doc, opts)?;
     match password {
-        Some(pw) if matches!(ext_of(name).as_str(), "odt" | "ott") => lantern_word_formats::odt::encrypt(&bytes, pw).map_err(|e| e.to_string()),
-        Some(pw) if can_encrypt(name) => lantern_word_docx::encrypt(&bytes, pw).map_err(|e| e.to_string()),
+        Some(pw) if matches!(ext_of(name).as_str(), "odt" | "ott") => lantern_word_formats::odt::encrypt(&bytes, pw).map_err(|e| CmdError::Failed(e.to_string())),
+        Some(pw) if can_encrypt(name) => lantern_word_docx::encrypt(&bytes, pw).map_err(|e| CmdError::Failed(e.to_string())),
         _ => Ok(bytes),
     }
 }
@@ -600,7 +619,7 @@ pub fn open_path_with(path: &std::path::Path, password: Option<&str>) -> Result<
 /// [`open_path_with`] in `region` (see [`open_bytes_in`]).
 #[cfg(not(target_arch = "wasm32"))]
 pub fn open_path_in(path: &std::path::Path, password: Option<&str>, region: &lantern_word_geom::Region) -> Result<(Document, bool), String> {
-    let (doc, encrypted) = read_open_path(path, password, region, false)?;
+    let (doc, encrypted) = read_open_path(path, password, region, false).map_err(|e| e.to_string())?;
     if !is_html_path(&path.to_string_lossy()) {
         register_embedded_fonts(decode_embedded_fonts(&doc));
     }
@@ -614,14 +633,14 @@ pub(crate) fn is_html_path(name: &str) -> bool {
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn read_open_path(
     path: &std::path::Path, password: Option<&str>, region: &lantern_word_geom::Region, allow_large: bool,
-) -> Result<(Document, bool), String> {
-    let bytes = read_document_with_limit(path, allow_large)?;
+) -> Result<(Document, bool), CmdError> {
+    let bytes = read_document_with_limit(path, allow_large).map_err(CmdError::Failed)?;
     let name = path.to_string_lossy();
     if is_html_path(&name) {
         // Pictures referenced by a relative path load from beside the HTML file.
         let images = LocalImages::new(path.parent().unwrap_or(std::path::Path::new("")));
         let html = lantern_word_formats::html::decode(&bytes);
-        let mut doc = lantern_word_formats::html::import_on(&html, &|src| images.load(src), &region_page(region))?;
+        let mut doc = lantern_word_formats::html::import_on(&html, &|src| images.load(src), &region_page(region)).map_err(CmdError::Failed)?;
         fit_pictures(&mut doc);
         opened(&mut doc);
         return Ok((doc, false));
@@ -1086,7 +1105,7 @@ impl std::error::Error for ChangedOnDisk {}
 /// `unchanged`, only while the file at `path` still has that stamp, checked once the new bytes
 /// are ready, just before they replace it (AutoSave, #7069): otherwise nothing is written.
 #[cfg(not(target_arch = "wasm32"))]
-fn write_checked(path: &std::path::Path, bytes: &[u8], unchanged: Option<FileStamp>) -> Result<FileStamp, String> {
+fn write_checked(path: &std::path::Path, bytes: &[u8], unchanged: Option<FileStamp>) -> Result<FileStamp, CmdError> {
     let name = || path.file_name().map_or_else(|| path.to_string_lossy(), |n| n.to_string_lossy()).to_string();
     let check = || match unchanged {
         Some(stamp) if file_stamp(path) != Some(stamp) => Err(std::io::Error::other(ChangedOnDisk(name()))),
@@ -1094,8 +1113,10 @@ fn write_checked(path: &std::path::Path, bytes: &[u8], unchanged: Option<FileSta
     };
     match safe_save::write_checked(path, bytes, check) {
         Ok(meta) => Ok(FileStamp::of(&meta)),
-        Err(e) if e.get_ref().is_some_and(|inner| inner.is::<ChangedOnDisk>()) => Err(e.to_string()),
-        Err(e) => Err(format!("{}: {e}", path.display())),
+        Err(e) => match e.get_ref().and_then(|inner| inner.downcast_ref::<ChangedOnDisk>()) {
+            Some(changed) => Err(ErrorCode::ChangedOnDisk(changed.0.clone()).into()),
+            None => Err(CmdError::Failed(format!("{}: {e}", path.display()))),
+        },
     }
 }
 
@@ -1113,7 +1134,7 @@ impl StagedSave {
         path: std::path::PathBuf, unchanged: FileStamp, generate: impl FnOnce() -> Result<Vec<u8>, String>,
     ) -> Result<Self, String> {
         crate::file_access::check_write(&path.to_string_lossy())?;
-        check_save_stamp(&path, unchanged)?;
+        check_save_stamp(&path, unchanged).map_err(|e| e.to_string())?;
         let bytes = generate()?;
         crate::file_access::check_write(&path.to_string_lossy())?;
         let replacement = safe_save::PreparedReplacement::new(&path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -1123,32 +1144,32 @@ impl StagedSave {
     /// An explicit save publishes its snapshot on the worker. It uses the same sibling-file
     /// preparation, with the regular writer's create-new fallback for picker-authorized paths.
     pub(crate) fn write_manual(
-        path: &std::path::Path, unchanged: Option<FileStamp>, generate: impl FnOnce() -> Result<Vec<u8>, String>,
-    ) -> Result<FileStamp, String> {
-        crate::file_access::check_write(&path.to_string_lossy())?;
+        path: &std::path::Path, unchanged: Option<FileStamp>, generate: impl FnOnce() -> Result<Vec<u8>, CmdError>,
+    ) -> Result<FileStamp, CmdError> {
+        crate::file_access::check_write(&path.to_string_lossy()).map_err(CmdError::Failed)?;
         if let Some(stamp) = unchanged {
             check_save_stamp(path, stamp)?;
         }
         let bytes = generate()?;
-        crate::file_access::check_write(&path.to_string_lossy())?;
+        crate::file_access::check_write(&path.to_string_lossy()).map_err(CmdError::Failed)?;
         write_checked(path, &bytes, unchanged)
     }
 
     pub(crate) fn commit(self) -> Result<FileStamp, String> {
         crate::file_access::check_write(&self.path.to_string_lossy())?;
-        check_save_stamp(&self.path, self.unchanged)?;
+        check_save_stamp(&self.path, self.unchanged).map_err(|e| e.to_string())?;
         let meta = self.replacement.commit().map_err(|e| format!("{}: {e}", self.path.display()))?;
         Ok(FileStamp::of(&meta))
     }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn check_save_stamp(path: &std::path::Path, unchanged: FileStamp) -> Result<(), String> {
+fn check_save_stamp(path: &std::path::Path, unchanged: FileStamp) -> Result<(), CmdError> {
     if file_stamp(path) == Some(unchanged) {
         return Ok(());
     }
     let name = path.file_name().map_or_else(|| path.to_string_lossy(), |n| n.to_string_lossy());
-    Err(ChangedOnDisk(name.into_owned()).to_string())
+    Err(ErrorCode::ChangedOnDisk(name.into_owned()).into())
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -1248,8 +1269,8 @@ pub fn open_path_in(path: &std::path::Path, password: Option<&str>, _region: &la
 #[cfg(target_arch = "wasm32")]
 pub(crate) fn read_open_path(
     path: &std::path::Path, password: Option<&str>, region: &lantern_word_geom::Region, _allow_large: bool,
-) -> Result<(Document, bool), String> {
-    open_path_in(path, password, region)
+) -> Result<(Document, bool), CmdError> {
+    open_path_in(path, password, region).map_err(CmdError::Failed)
 }
 
 pub fn save_path(path: &std::path::Path, doc: &Document) -> Result<(), String> {
@@ -1272,7 +1293,14 @@ pub fn save_path_checked(
     opts: &ExportOptions,
     unchanged: Option<FileStamp>,
 ) -> Result<FileStamp, String> {
-    save_generated_path(path, unchanged, || save_bytes_with(&path.to_string_lossy(), doc, password, opts))
+    save_path_coded(path, doc, password, opts, unchanged).map_err(|e| e.to_string())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn save_path_coded(
+    path: &std::path::Path, doc: &Document, password: Option<&str>, opts: &ExportOptions, unchanged: Option<FileStamp>,
+) -> Result<FileStamp, CmdError> {
+    save_generated_path(path, unchanged, || encode_save(&path.to_string_lossy(), doc, password, opts))
 }
 
 /// Write a PDF and report the non-metric substitutions used in that output.
@@ -1281,9 +1309,9 @@ pub(crate) fn save_pdf_with_font_notices(
     doc: &Document,
     opts: &ExportOptions,
     unchanged: Option<FileStamp>,
-) -> Result<(FileStamp, Vec<(&'static str, String)>), String> {
+) -> Result<(FileStamp, Vec<(&'static str, String)>), CmdError> {
     let mut notices = Vec::new();
-    let stamp = save_generated_path(path, unchanged, || pdf_bytes_with_font_notices(doc, opts, &mut notices))?;
+    let stamp = save_generated_path(path, unchanged, || pdf_bytes_with_font_notices(doc, opts, &mut notices).map_err(CmdError::Failed))?;
     Ok((stamp, notices))
 }
 
@@ -1297,9 +1325,9 @@ pub(crate) fn pdf_bytes_with_font_notices(
 fn save_generated_path(
     path: &std::path::Path,
     unchanged: Option<FileStamp>,
-    generate: impl FnOnce() -> Result<Vec<u8>, String>,
-) -> Result<FileStamp, String> {
-    crate::file_access::check_write(&path.to_string_lossy())?;
+    generate: impl FnOnce() -> Result<Vec<u8>, CmdError>,
+) -> Result<FileStamp, CmdError> {
+    crate::file_access::check_write(&path.to_string_lossy()).map_err(CmdError::Failed)?;
     let bytes = generate()?;
     write_checked(path, &bytes, unchanged)
 }
@@ -1308,9 +1336,9 @@ fn save_generated_path(
 fn save_generated_path(
     path: &std::path::Path,
     _unchanged: Option<FileStamp>,
-    _generate: impl FnOnce() -> Result<Vec<u8>, String>,
-) -> Result<FileStamp, String> {
-    Err(format!("{}: files are saved through the browser on the web", path.display()))
+    _generate: impl FnOnce() -> Result<Vec<u8>, CmdError>,
+) -> Result<FileStamp, CmdError> {
+    Err(CmdError::Failed(format!("{}: files are saved through the browser on the web", path.display())))
 }
 
 /// Saves a document to `path` with optional password and export options on web targets.
@@ -1330,7 +1358,7 @@ pub fn save_text_path(path: &std::path::Path, text: &str) -> Result<(), String> 
 #[cfg(not(target_arch = "wasm32"))]
 pub fn save_text_path_checked(path: &std::path::Path, text: &str, unchanged: Option<FileStamp>) -> Result<FileStamp, String> {
     crate::file_access::check_write(&path.to_string_lossy())?;
-    write_checked(path, text.as_bytes(), unchanged)
+    write_checked(path, text.as_bytes(), unchanged).map_err(|e| e.to_string())
 }
 
 /// Write `text` to `path` as it is (a Markdown file's own text), as safely as [`save_path_with`].
@@ -1342,6 +1370,13 @@ pub fn save_text_path(path: &std::path::Path, _text: &str) -> Result<(), String>
 #[cfg(target_arch = "wasm32")]
 pub fn save_text_path_checked(path: &std::path::Path, _text: &str, _unchanged: Option<FileStamp>) -> Result<FileStamp, String> {
     Err(format!("{}: files are saved through the browser on the web", path.display()))
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn save_path_coded(
+    path: &std::path::Path, doc: &Document, password: Option<&str>, opts: &ExportOptions, unchanged: Option<FileStamp>,
+) -> Result<FileStamp, CmdError> {
+    save_path_checked(path, doc, password, opts, unchanged).map_err(CmdError::Failed)
 }
 
 #[cfg(target_arch = "wasm32")]

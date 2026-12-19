@@ -29,17 +29,17 @@ pub const PICTURES: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "bmp", "tif
 
 /// The file types Open offers, as (label, extensions; `*` is any file): pictures for Insert/Change
 /// Picture, recipient lists for Select Recipients › Use an Existing List…, documents otherwise.
-pub fn open_filters(purpose: &str) -> &'static [(&'static str, &'static [&'static str])] {
+pub fn open_filters(purpose: &str) -> Vec<(&'static str, &'static [&'static str])> {
     match purpose {
-        "picture" => &[("Pictures", PICTURES)],
-        "font" => &[("Fonts", lantern_word_fonts::FONT_FILE_EXTS)],
-        "sources" => &[("Word sources", &["xml"]), ("All files", &["*"])],
-        "recipients" => &[("Recipient lists", lantern_word_engine::cmd::mailings::RECIPIENT_EXTENSIONS), ("All files", &["*"])],
-        _ => &[
-            ("Documents", OPEN_EXTS),
-            ("Lantern Word document", &[NATIVE_EXT, LEGACY_NATIVE_SUFFIX, "json"]),
-            ("Office Open XML document", &["docx"]),
-            ("All files", &["*"]),
+        "picture" => vec![(tl!("Pictures"), PICTURES)],
+        "font" => vec![(tl!("Fonts"), lantern_word_fonts::FONT_FILE_EXTS)],
+        "sources" => vec![(tl!("Word sources"), &["xml"]), (tl!("All files"), &["*"])],
+        "recipients" => vec![(tl!("Recipient lists"), lantern_word_engine::cmd::mailings::RECIPIENT_EXTENSIONS), (tl!("All files"), &["*"])],
+        _ => vec![
+            (tl!("Documents"), OPEN_EXTS),
+            (tl!("Lantern Word document"), &[NATIVE_EXT, LEGACY_NATIVE_SUFFIX, "json"]),
+            (tl!("Office Open XML document"), &["docx"]),
+            (tl!("All files"), &["*"]),
         ],
     }
 }
@@ -52,7 +52,7 @@ pub(crate) fn is_picture_name(name: &str) -> bool {
 /// `request` with the file types `open_filters` offers for `purpose`.
 fn with_open_filters(mut request: PickRequest, purpose: &str) -> PickRequest {
     for (label, exts) in open_filters(purpose) {
-        request = request.filter(tl!(label), exts);
+        request = request.filter(label, exts);
     }
     request
 }
@@ -710,8 +710,8 @@ impl WordApp {
         let file_ext = crate::print_page::export_file_ext(ext).to_string();
         let name = format!("{}.{}", self.title_stem(), file_ext);
         let mut req = PickRequest::save("export").file_name(name).suggested_extension(file_ext.clone());
-        if let Some(&(label, _)) = crate::print_page::EXPORT_FORMATS.iter().find(|&&(_, e)| e == ext) {
-            req = req.filter(tl!(label), &[file_ext.as_str()]);
+        if let Some((label, _)) = crate::print_page::export_formats_list().into_iter().find(|&(_, format)| format == ext) {
+            req = req.filter(label, &[file_ext.as_str()]);
         }
         req
     }

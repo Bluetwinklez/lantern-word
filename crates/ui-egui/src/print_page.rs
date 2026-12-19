@@ -376,7 +376,7 @@ fn settings(app: &mut WordApp, ui: &mut Ui, lay: &Arc<DocLayout>, hide_message: 
             Text::new(msg).shade(Shade::Muted).show(ui);
         }
         Err(e) => {
-            Text::new(e.to_string()).tone(Tone::Bad).show(ui);
+            Text::new(crate::i18n::engine_error(&e)).tone(Tone::Bad).show(ui);
         }
     }
     // A rule sets the export formats apart from the print settings, as production's.
@@ -399,25 +399,27 @@ fn collate(ui: &mut Ui, on: &mut bool, enabled: bool) {
 pub(crate) const EXPORT_WORD_2003: &str = "wordml2003";
 
 /// The "save a copy" formats as (label, format), also the built-in browser's types when exporting.
-pub(crate) const EXPORT_FORMATS: &[(&str, &str)] = &[
-    ("PDF document (*.pdf)", "pdf"),
-    ("Archival PDF/A-2b (*.pdf)", "pdfa-2b"),
-    ("Archival PDF/A-1b (*.pdf)", "pdfa-1b"),
-    ("Accessible PDF/UA (*.pdf)", "pdfua"),
-    ("Word document (*.docx)", "docx"),
-    ("Word XML Document (*.xml)", "xml"),
-    ("Word 2003 XML Document (*.xml)", EXPORT_WORD_2003),
-    ("OpenDocument Text (*.odt)", "odt"),
-    ("OpenDocument Text Template (*.ott)", "ott"),
-    ("Flat OpenDocument Text (*.fodt)", "fodt"),
-    ("Rich Text Format (*.rtf)", "rtf"),
-    ("Web page (*.html)", "html"),
-    ("EPUB (*.epub)", "epub"),
-    ("Markdown (*.md)", "md"),
-    ("LaTeX (*.tex)", "tex"),
-    ("Plain text (*.txt)", "txt"),
-    ("Page image (*.png)", "png"),
-];
+pub(crate) fn export_formats_list() -> [(&'static str, &'static str); 17] {
+    [
+        (tl!("PDF document (*.pdf)"), "pdf"),
+        (tl!("Archival PDF/A-2b (*.pdf)"), "pdfa-2b"),
+        (tl!("Archival PDF/A-1b (*.pdf)"), "pdfa-1b"),
+        (tl!("Accessible PDF/UA (*.pdf)"), "pdfua"),
+        (tl!("Office Open XML Document (*.docx)"), "docx"),
+        (tl!("XML Document (*.xml)"), "xml"),
+        (tl!("Legacy XML Document (*.xml)"), EXPORT_WORD_2003),
+        (tl!("OpenDocument Text (*.odt)"), "odt"),
+        (tl!("OpenDocument Text Template (*.ott)"), "ott"),
+        (tl!("Flat OpenDocument Text (*.fodt)"), "fodt"),
+        (tl!("Rich Text Format (*.rtf)"), "rtf"),
+        (tl!("Web page (*.html)"), "html"),
+        (tl!("EPUB (*.epub)"), "epub"),
+        (tl!("Markdown (*.md)"), "md"),
+        (tl!("LaTeX (*.tex)"), "tex"),
+        (tl!("Plain text (*.txt)"), "txt"),
+        (tl!("Page image (*.png)"), "png"),
+    ]
+}
 
 /// The file extension an export format writes.
 pub(crate) fn export_file_ext(format: &str) -> &str {
@@ -432,7 +434,7 @@ pub(crate) fn export_file_ext(format: &str) -> &str {
 /// and `.htm`)? Such an extension on a typed name gives way to the chosen type's; any other
 /// (`notes.v2`) is part of the name.
 pub(crate) fn is_document_ext(ext: &str) -> bool {
-    ["doc", "htm"].iter().any(|e| e.eq_ignore_ascii_case(ext)) || EXPORT_FORMATS.iter().any(|&(_, f)| export_file_ext(f).eq_ignore_ascii_case(ext))
+    ["doc", "htm"].iter().any(|e| e.eq_ignore_ascii_case(ext)) || export_formats_list().iter().any(|&(_, f)| export_file_ext(f).eq_ignore_ascii_case(ext))
 }
 
 /// The name an export to `format` is saved under: the chosen type's extension replaces a known
@@ -457,8 +459,8 @@ pub fn export_formats(app: &mut WordApp, ui: &mut Ui) {
         Text::new(app.export_error.clone()).show(ui);
     }
     // Each format is a button across the column, its name at the reading start, as production's 320 pt rows.
-    for &(label, ext) in EXPORT_FORMATS {
-        if clicked(&Button::new(tl!(label)).id_salt(ext).sizing(Sizing::FillWidth).align(HAlign::Start).show(ui)) {
+    for (label, ext) in export_formats_list() {
+        if clicked(&Button::new(label).id_salt(ext).sizing(Sizing::FillWidth).align(HAlign::Start).show(ui)) {
             app.export_dialog(ext);
         }
     }

@@ -477,3 +477,18 @@ fn diagram_tab_display_keeps_the_legacy_identity() {
     assert_eq!(location("SmartArt Design › Diagram Styles"), "Diagram-FX › Styles-FX");
     apply_language(Lang::EN);
 }
+
+#[test]
+fn engine_error_translation_uses_the_code_and_preserves_the_diagnostic() {
+    use lantern_word_engine::{CmdError, ErrorCode};
+
+    let error = lantern_word_engine::print::plan(&serde_json::json!({"pages": "7-2"}), 10, (0, 0)).unwrap_err();
+    assert_eq!(error, CmdError::CodedParams(ErrorCode::ReversedPrintRange("7-2".into())));
+    let previous = current();
+    apply_language(fixture_lang("de", "\t`{range}` runs backwards\tUmgekehrter Seitenbereich: {range}\n"));
+    let shown = engine_error(&error);
+    apply_language(previous);
+    assert!(shown.contains("Umgekehrter Seitenbereich"), "{shown}");
+    assert!(shown.contains("7-2"), "{shown}");
+    assert_eq!(error.to_string(), "bad parameters: `7-2` runs backwards");
+}

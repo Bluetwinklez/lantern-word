@@ -2,11 +2,12 @@ use std::collections::HashMap;
 use std::sync::{Arc, mpsc};
 
 use lantern_word_engine::cmd::file::{AutoSaveKey, PdfExport, PreparedAutoSave, PreparedSave, SaveSnapshot};
-use lantern_word_engine::file_access;
+use lantern_word_engine::{CmdError, file_access};
 use lantern_word_engine::print::{PrintSnapshot, RenderedPrint};
 use serde_json::{Value, json};
 
 use crate::file_dialogs::AfterSave;
+use crate::i18n::engine_error;
 use crate::printing::{PrintJobSpec, finish_submit};
 
 use super::WordApp;
@@ -19,7 +20,7 @@ struct PendingSave {
 
 struct ManualSave {
     id: &'static str,
-    result: mpsc::Receiver<Result<PreparedSave, String>>,
+    result: mpsc::Receiver<Result<PreparedSave, CmdError>>,
     after: Option<SaveContinuation>,
 }
 
@@ -31,12 +32,12 @@ struct SaveContinuation {
 struct PendingExport {
     document: u64,
     path: String,
-    result: mpsc::Receiver<Result<Value, String>>,
+    result: mpsc::Receiver<Result<Value, CmdError>>,
 }
 
 struct PendingPrintRender {
     job: PrintJobSpec,
-    result: mpsc::Receiver<Result<RenderedPrint, String>>,
+    result: mpsc::Receiver<Result<RenderedPrint, CmdError>>,
 }
 
 #[derive(Default)]
@@ -82,14 +83,14 @@ impl WordApp {
         let (tx, rx) = mpsc::channel();
         match id {
             "file.exportPdf" => {
-                let export = PdfExport::new(&self.session, params, path).map_err(|e| e.to_string())?;
+                let export = PdfExport::new(&self.session, params, path).map_err(|e| engine_error(&e))?;
                 self.host.jobs().spawn(
                     "pdf-export",
                     Box::new(move || {
                         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                            file_access::confine(worker_roots.as_ref(), || export.write().map_err(|e| e.to_string()))
+                            file_access::confine(worker_roots.as_ref(), || export.write())
                         }))
-                        .unwrap_or_else(|_| Err("The export worker stopped.".into()));
+                        .unwrap_or_else(|_| Err(CmdError::Failed("The export worker stopped.".into())));
                         let _ = tx.send(result);
                         if let Some(wake) = wake {
                             wake.request_repaint();
@@ -98,15 +99,15 @@ impl WordApp {
                 );
             }
             "file.printPdf" => {
-                let snapshot = self.session.print_snapshot(params, true).map_err(|e| e.to_string())?;
+                let snapshot = self.session.print_snapshot(params, true).map_err(|e| engine_error(&e))?;
                 let dest = path.to_string();
                 self.host.jobs().spawn(
                     "print-pdf",
                     Box::new(move || {
                         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                            file_access::confine(worker_roots.as_ref(), || snapshot.write(&dest).map_err(|e| e.to_string()))
+                            file_access::confine(worker_roots.as_ref(), || snapshot.write(&dest))
                         }))
-                        .unwrap_or_else(|_| Err("The export worker stopped.".into()));
+                        .unwrap_or_else(|_| Err(CmdError::Failed("The export worker stopped.".into())));
                         let _ = tx.send(result);
                         if let Some(wake) = wake {
                             wake.request_repaint();
@@ -130,9 +131,9 @@ impl WordApp {
             "print-render",
             Box::new(move || {
                 let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    snapshot.render().map_err(|e| e.to_string())
+                    snapshot.render()
                 }))
-                .unwrap_or_else(|_| Err("The print worker stopped.".into()));
+                .unwrap_or_else(|_| Err(CmdError::Failed("The print worker stopped.".into())));
                 let _ = tx.send(result);
                 if let Some(wake) = wake {
                     wake.request_repaint();
@@ -166,7 +167,7 @@ impl WordApp {
         if self.manual_save_pending(document) {
             return Err(tl!("Waiting for the save to finish…").to_string());
         }
-        let snapshot = SaveSnapshot::new(&mut self.session, id, params, path).map_err(|e| e.to_string())?;
+        let snapshot = SaveSnapshot::new(&mut self.session, id, params, path).map_err(|e| engine_error(&e))?;
         // A pending AutoSave cannot publish its older snapshot during an explicit save.
         self.background_autosave.pending.remove(&document);
         let worker_roots = file_access::current();
@@ -178,7 +179,7 @@ impl WordApp {
                 let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     file_access::confine(worker_roots.as_ref(), || snapshot.write())
                 }))
-                .unwrap_or_else(|_| Err("The save worker stopped.".into()));
+                .unwrap_or_else(|_| Err(CmdError::Failed("The save worker stopped.".into())));
                 let _ = tx.send(result);
                 if let Some(wake) = wake {
                     wake.request_repaint();
@@ -212,7 +213,7 @@ impl WordApp {
             let result = match job.result.try_recv() {
                 Ok(result) => result,
                 Err(mpsc::TryRecvError::Empty) => continue,
-                Err(mpsc::TryRecvError::Disconnected) => Err("The save worker stopped.".into()),
+                Err(mpsc::TryRecvError::Disconnected) => Err(CmdError::Failed(tl!("The save worker stopped.").to_string())),
             };
             let Some(ManualSave { id, after, .. }) = self.background_autosave.manual.remove(&document) else { continue };
             let mut recorded = None;
@@ -224,10 +225,9 @@ impl WordApp {
                             let written = value["path"].as_str().map(std::path::Path::new);
                             recorded = s.path.as_ref().filter(|path| written == Some(path.as_path())).cloned();
                             Ok(value)
-                        })
-                        .map_err(|e| e.to_string())?
+                        })?
                 })
-                .map_err(|error| tl!(&error).to_string());
+                .map_err(|error| engine_error(&error));
             let shown = self.session.document_id() == document;
             if let Ok(value) = &result {
                 if shown {
@@ -266,7 +266,7 @@ impl WordApp {
                     remaining.push(export);
                     continue;
                 }
-                Err(mpsc::TryRecvError::Disconnected) => Err("The export worker stopped.".into()),
+                Err(mpsc::TryRecvError::Disconnected) => Err(CmdError::Failed(tl!("The export worker stopped.").to_string())),
             };
             let shown = self.session.document_id() == export.document;
             match result {
@@ -278,7 +278,7 @@ impl WordApp {
                     self.status(crate::i18n::fmt(tl!("Exported {path}"), &[("path", &crate::file_dialogs::interface_path(written))]));
                 }
                 Err(error) => {
-                    let error = tl!(&error).to_string();
+                    let error = engine_error(&error);
                     self.status(error.clone());
                     if shown {
                         self.export_error = error;
@@ -294,13 +294,13 @@ impl WordApp {
         let result = match pending.result.try_recv() {
             Ok(result) => result,
             Err(mpsc::TryRecvError::Empty) => return,
-            Err(mpsc::TryRecvError::Disconnected) => Err("The print worker stopped.".into()),
+            Err(mpsc::TryRecvError::Disconnected) => Err(CmdError::Failed(tl!("The print worker stopped.").to_string())),
         };
         let Some(pending) = self.background_autosave.print_render.take() else { return };
         if self.quit_requested {
             return;
         }
-        let _ = finish_submit(self, pending.job, result);
+        let _ = finish_submit(self, pending.job, result.map_err(|error| engine_error(&error)));
     }
 
     pub(super) fn autosave_pending(&self, document: u64) -> bool {

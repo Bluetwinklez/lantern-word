@@ -841,7 +841,7 @@ impl WordApp {
                 return;
             }
             if let Err(e) = self.session.run("file.save", &json!({"ifUnchanged": true})) {
-                self.disable_failed_autosave(&e.to_string());
+                self.disable_failed_autosave(&i18n::engine_error(&e));
             }
         }
     }

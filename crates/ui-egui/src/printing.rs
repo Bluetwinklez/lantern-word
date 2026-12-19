@@ -332,7 +332,7 @@ pub fn submit(app: &mut crate::WordApp, params: &Value) -> Result<Value, String>
     }
     #[cfg(target_arch = "wasm32")]
     {
-        let rendered = snapshot.render().map_err(|e| e.to_string());
+        let rendered = snapshot.render().map_err(|e| crate::i18n::engine_error(&e));
         finish_submit(app, job, rendered).map(|len| json!({"printing": true, "bytes": len, "pending": true}))
     }
 }

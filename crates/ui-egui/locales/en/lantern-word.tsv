@@ -73,3 +73,68 @@
 	Large document	Large document
 	This file exceeds 512 MiB. Opening it can use a lot of memory.	This file exceeds 512 MiB. Opening it can use a lot of memory.
 	Open anyway	Open anyway
+	Lantern Word document (*.lword)	Lantern Word document (*.lword)
+	Office Open XML Document (*.docx)	Office Open XML Document (*.docx)
+	Office Open XML Macro-Enabled Document (*.docm)	Office Open XML Macro-Enabled Document (*.docm)
+	Office Open XML Template (*.dotx)	Office Open XML Template (*.dotx)
+	Office Open XML Macro-Enabled Template (*.dotm)	Office Open XML Macro-Enabled Template (*.dotm)
+	PDF (*.pdf)	PDF (*.pdf)
+	Plain Text (*.txt)	Plain Text (*.txt)
+	Markdown (*.md)	Markdown (*.md)
+	Web Page (*.html)	Web Page (*.html)
+	Rich Text Format (*.rtf)	Rich Text Format (*.rtf)
+	OpenDocument Text (*.odt)	OpenDocument Text (*.odt)
+	OpenDocument Text Template (*.ott)	OpenDocument Text Template (*.ott)
+	Flat OpenDocument Text (*.fodt)	Flat OpenDocument Text (*.fodt)
+	LaTeX (*.tex)	LaTeX (*.tex)
+	PNG Image (*.png)	PNG Image (*.png)
+	XML (*.xml)	XML (*.xml)
+	Pictures	Pictures
+	Fonts	Fonts
+	Word sources	Word sources
+	All files	All files
+	Recipient lists	Recipient lists
+	Documents	Documents
+	Lantern Word document	Lantern Word document
+	Office Open XML document	Office Open XML document
+	PDF document (*.pdf)	PDF document (*.pdf)
+	XML Document (*.xml)	XML Document (*.xml)
+	Legacy XML Document (*.xml)	Legacy XML Document (*.xml)
+	Web page (*.html)	Web page (*.html)
+	Plain text (*.txt)	Plain text (*.txt)
+	Page image (*.png)	Page image (*.png)
+	Normal  {size} all	Normal  {size} all
+	Narrow  {size} all	Narrow  {size} all
+	Moderate	Moderate
+	Wide	Wide
+	Mirrored	Mirrored
+	Legacy Default	Legacy Default
+	the clipboard is empty	the clipboard is empty
+	ODT: no reader	ODT: no reader
+	{name}: this document was made by a newer version of Lantern Word (format version {version})	{name}: this document was made by a newer version of Lantern Word (format version {version})
+	{name}: this document was made by a newer version of Lantern Word	{name}: this document was made by a newer version of Lantern Word
+	{name}: missing or unsupported Lantern Word document header	{name}: missing or unsupported Lantern Word document header
+	{name}: can't open web pages	{name}: can't open web pages
+	{name}: can't open web archives	{name}: can't open web archives
+	{name}: not a document or text file Lantern Word can open	{name}: not a document or text file Lantern Word can open
+	{name}: unsupported format `.{extension}` (not a document or text file)	{name}: unsupported format `.{extension}` (not a document or text file)
+	{name}: can't save as `.{extension}`	{name}: can't save as `.{extension}`
+	PDF/A requires a .pdf output	PDF/A requires a .pdf output
+	PDF/UA requires a .pdf output	PDF/UA requires a .pdf output
+	PDF/A cannot be encrypted	PDF/A cannot be encrypted
+	{name} was changed or removed by another program after it was opened or saved here	{name} was changed or removed by another program after it was opened or saved here
+	the page range is too long	the page range is too long
+	the document has no pages	the document has no pages
+	`{range}` isn't a page or a range like 2-4	`{range}` isn't a page or a range like 2-4
+	page {page} doesn't exist. The document has 1 page.	page {page} doesn't exist. The document has 1 page.
+	page {page} doesn't exist. The document has {total} pages.	page {page} doesn't exist. The document has {total} pages.
+	`{range}` runs backwards	`{range}` runs backwards
+	type the pages to print, like 1-3, 5	type the pages to print, like 1-3, 5
+	Unknown range `{range}`. Use all, current, selection or custom.	Unknown range `{range}`. Use all, current, selection or custom.
+	Unknown parity `{parity}`. Use all, odd or even.	Unknown parity `{parity}`. Use all, odd or even.
+	no pages to print with these settings	no pages to print with these settings
+	{pages} pages × {copies} copies is more than the {limit} pages one print job can hold	{pages} pages × {copies} copies is more than the {limit} pages one print job can hold
+	The export worker stopped.	The export worker stopped.
+	The print worker stopped.	The print worker stopped.
+	{name}: not a document Lantern Word can open ({detail})	{name}: not a document Lantern Word can open ({detail})
+	{name} could not be checked against the file as it was opened or saved here	{name} could not be checked against the file as it was opened or saved here

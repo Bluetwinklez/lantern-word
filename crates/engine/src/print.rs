@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use lantern_word_layout::DocLayout;
 pub use lantern_word_pdf::imposition::{Imposition, Sheet};
 
-use crate::{CmdError, Session, p};
+use crate::{CmdError, ErrorCode, Session, p};
 
 /// Longest page-range text accepted.
 pub const MAX_SPEC_CHARS: usize = 500;
@@ -28,11 +28,15 @@ pub const MAX_PRINT_PAGES: usize = 5000;
 /// 1-based in the text; `8-` means "to the last page" and `-3` "from the first". An empty text,
 /// page 0, a page past `total`, a reversed range or anything else is an error.
 pub fn parse_page_range(spec: &str, total: usize) -> Result<Vec<usize>, String> {
+    parse_range(spec, total).map_err(|e| e.to_string())
+}
+
+fn parse_range(spec: &str, total: usize) -> Result<Vec<usize>, ErrorCode> {
     if spec.chars().count() > MAX_SPEC_CHARS {
-        return Err("the page range is too long".into());
+        return Err(ErrorCode::PrintRangeTooLong);
     }
     if total == 0 {
-        return Err("the document has no pages".into());
+        return Err(ErrorCode::NoDocumentPages);
     }
     let mut keep = vec![false; total];
     let mut any = false;
@@ -41,14 +45,18 @@ pub fn parse_page_range(spec: &str, total: usize) -> Result<Vec<usize>, String> 
         if item.is_empty() {
             continue;
         }
-        let page = |t: &str| -> Result<usize, String> {
-            let not_a_page = || format!("`{item}` isn't a page or a range like 2-4");
+        let page = |t: &str| -> Result<usize, ErrorCode> {
+            let not_a_page = || ErrorCode::InvalidPrintRange(item.clone());
             if !t.bytes().all(|b| b.is_ascii_digit()) {
                 return Err(not_a_page());
             }
             let n: usize = t.parse().map_err(|_| not_a_page())?;
             if n == 0 || n > total {
-                return Err(format!("page {n} doesn't exist; the document has {total} page{}", if total == 1 { "" } else { "s" }));
+                return Err(if total == 1 {
+                    ErrorCode::PrintPageOutsideSinglePage(n)
+                } else {
+                    ErrorCode::PrintPageOutsideDocument { page: n, total }
+                });
             }
             Ok(n)
         };
@@ -57,12 +65,12 @@ pub fn parse_page_range(spec: &str, total: usize) -> Result<Vec<usize>, String> 
                 let n = page(&item)?;
                 (n, n)
             }
-            Some(("", "")) => return Err("`-` isn't a page or a range like 2-4".into()),
+            Some(("", "")) => return Err(ErrorCode::InvalidPrintRange(item.clone())),
             Some((a, b)) => {
                 let from = if a.is_empty() { 1 } else { page(a)? };
                 let to = if b.is_empty() { total } else { page(b)? };
                 if from > to {
-                    return Err(format!("`{item}` runs backwards"));
+                    return Err(ErrorCode::ReversedPrintRange(item.clone()));
                 }
                 (from, to)
             }
@@ -73,7 +81,7 @@ pub fn parse_page_range(spec: &str, total: usize) -> Result<Vec<usize>, String> 
         any = true;
     }
     if !any {
-        return Err("type the pages to print, like 1-3, 5".into());
+        return Err(ErrorCode::MissingPrintRange);
     }
     Ok(keep.iter().enumerate().filter(|(_, k)| **k).map(|(i, _)| i).collect())
 }
@@ -94,7 +102,7 @@ pub struct PrintPlan {
 /// `pages` (text like `1-3,5`), `parity` (`all` | `odd` | `even`), `copies` (1–999),
 /// `collate` (default true: 1,2,3 1,2,3; false: 1,1,2,2,3,3).
 pub fn plan(v: &Value, total: usize, current: (usize, usize)) -> Result<PrintPlan, CmdError> {
-    let bad = |m: String| CmdError::Params(m);
+    let bad = CmdError::CodedParams;
     let pages_text = p::str(v, "pages").filter(|t| !t.trim().is_empty());
     let range = p::str(v, "range").unwrap_or(if pages_text.is_some() { "custom" } else { "all" });
     let last = total.saturating_sub(1);
@@ -102,24 +110,24 @@ pub fn plan(v: &Value, total: usize, current: (usize, usize)) -> Result<PrintPla
         "all" => (0..total).collect(),
         "current" => vec![current.0.min(last)],
         "selection" => (current.0.min(last)..=current.1.min(last).max(current.0.min(last))).collect(),
-        "custom" => parse_page_range(pages_text.unwrap_or(""), total).map_err(bad)?,
-        other => return Err(bad(format!("unknown range `{other}`; use all, current, selection or custom"))),
+        "custom" => parse_range(pages_text.unwrap_or(""), total).map_err(bad)?,
+        other => return Err(bad(ErrorCode::UnknownPrintRange(other.into()))),
     };
     match p::str(v, "parity").unwrap_or("all") {
         "all" => {}
         // Page numbers are 1-based: the odd ones are indexes 0, 2, 4…
         "odd" => pages.retain(|i| i % 2 == 0),
         "even" => pages.retain(|i| i % 2 == 1),
-        other => return Err(bad(format!("unknown parity `{other}`; use all, odd or even"))),
+        other => return Err(bad(ErrorCode::UnknownPrintParity(other.into()))),
     }
     if pages.is_empty() {
-        return Err(bad("no pages to print with these settings".into()));
+        return Err(bad(ErrorCode::NoPrintPages));
     }
     let copies = p::u64(v, "copies").unwrap_or(1).clamp(1, u64::from(MAX_COPIES)) as u32;
     let chosen = pages.len();
     let total_out = chosen.checked_mul(copies as usize).filter(|n| *n <= MAX_PRINT_PAGES);
     let Some(total_out) = total_out else {
-        return Err(bad(format!("{chosen} pages × {copies} copies is more than the {MAX_PRINT_PAGES} pages one print job can hold")));
+        return Err(bad(ErrorCode::PrintJobTooLarge { pages: chosen, copies, limit: MAX_PRINT_PAGES }));
     };
     let mut out = Vec::with_capacity(total_out);
     if p::bool(v, "collate").unwrap_or(true) {

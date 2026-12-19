@@ -37,22 +37,22 @@ fn heading_row(ui: &mut Ui, heading: Text) {
 pub(super) fn margins_items(ui: &mut Ui, app: &mut WordApp) {
     let current = lantern_word_engine::cmd::page::margins_preset_at(&app.session);
     // The two uniform presets name their margin in the measurement unit (`2,54 cm`, #838).
-    for (l, k, uniform) in [
-        ("Normal  {size} all", "normal", Some(72.0)),
-        ("Narrow  {size} all", "narrow", Some(36.0)),
-        ("Moderate", "moderate", None),
-        ("Wide", "wide", None),
-        ("Mirrored", "mirrored", None),
-        ("Office 2003 Default", "office2003", None),
+    for (label, k, uniform) in [
+        (tl!("Normal  {size} all"), "normal", Some(72.0)),
+        (tl!("Narrow  {size} all"), "narrow", Some(36.0)),
+        (tl!("Moderate"), "moderate", None),
+        (tl!("Wide"), "wide", None),
+        (tl!("Mirrored"), "mirrored", None),
+        (tl!("Legacy Default"), "office2003", None),
     ] {
         let label = match uniform {
-            Some(pt) => crate::i18n::fmt(tl!(l), &[("size", &app.session.format_length(pt))]),
-            None => l.to_string(),
+            Some(pt) => crate::i18n::fmt(label, &[("size", &app.session.format_length(pt))]),
+            None => label.to_string(),
         };
         // Mirrored margins come from the document as well as from the preset (#1181).
         let on = current == Some(k) || (k == "mirrored" && app.session.doc.settings.mirror_margins);
         MenuItem::command(CommandRef::with_params("layout.margins", json!({"preset": k})))
-            .label(tl!(label.as_str()).to_string())
+            .label(label)
             .radio_mark(on)
             .show(ui);
     }

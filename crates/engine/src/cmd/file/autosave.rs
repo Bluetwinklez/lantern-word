@@ -239,7 +239,7 @@ impl SaveSnapshot {
         })
     }
 
-    pub fn write(self) -> Result<PreparedSave, String> {
+    pub fn write(self) -> Result<PreparedSave, crate::CmdError> {
         let Self { mut plan, mut doc, temporary_headers, markdown, key } = self;
         let exact = markdown.as_ref().filter(|_| !plan.opts.markup).and_then(|text| text.matching_text(&doc));
         let rewritten = exact.is_none() && markdown.is_some();
@@ -253,9 +253,9 @@ impl SaveSnapshot {
             plan.detect_xml_format();
             insert::clean_save_snapshot(&mut doc, &temporary_headers);
             if let Some(notices) = &mut notices {
-                return io::pdf_bytes_with_font_notices(&doc, &plan.opts, notices);
+                return io::pdf_bytes_with_font_notices(&doc, &plan.opts, notices).map_err(crate::CmdError::Failed);
             }
-            io::save_bytes_with(&plan.path.to_string_lossy(), &doc, key.password.as_ref().map(io::Password::as_str), &plan.opts)
+            io::encode_save(&plan.path.to_string_lossy(), &doc, key.password.as_ref().map(io::Password::as_str), &plan.opts)
         })?;
         let stamps = SaveStamps {
             zoom: doc.settings.zoom,
@@ -272,14 +272,14 @@ impl SaveSnapshot {
 impl PreparedSave {
     /// A later edit does not invalidate an explicit Save As. Only the saved snapshot reached
     /// disk, so the live document adopts the new file and still has unsaved changes.
-    pub fn finish(self, session: &mut Session) -> Result<Value, String> {
+    pub fn finish(self, session: &mut Session) -> crate::CmdResult {
         let Self { plan, key, stamps, output } = self;
         if session.document_id() != key.document
             || session.path != key.path
             || session.disk_stamp != key.disk_stamp
             || session.password != key.password
         {
-            return Err("The document's save destination or settings changed while saving.".into());
+            return Err(crate::ErrorCode::SaveDestinationChanged.into());
         }
         let current = session.rev() == key.revision && !session.md_source.as_ref().is_some_and(|src| src.is_pending());
         if session.doc.core.revision == key.save_revision {

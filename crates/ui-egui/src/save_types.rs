@@ -29,38 +29,73 @@ pub fn save_filters(name: &str) -> Vec<FileFilter> {
     save_exts(name)
         .into_iter()
         .map(|e| {
-            let label = if e == "epub" { crate::tl!("EPUB (*.epub)").to_string() } else { format!("{} (*.{e})", format_name(&e)) };
+            let label = format_label(&e);
             if e == "md" { FileFilter::new(label, &["md", "markdown"]) } else { FileFilter::new(label, &[e.as_str()]) }
         })
         .collect()
 }
 
-/// A readable name for a save format's extension.
-fn format_name(ext: &str) -> String {
-    match ext {
-        NATIVE_EXT => crate::tl!("Lantern Word document").to_string(),
-        "docx" => "Office Open XML Document".into(),
-        "docm" => "Office Open XML Macro-Enabled Document".into(),
-        "dotx" => "Office Open XML Template".into(),
-        "dotm" => "Office Open XML Macro-Enabled Template".into(),
-        "pdf" => "PDF".into(),
-        "txt" => "Plain Text".into(),
-        "md" => "Markdown".into(),
-        "html" => "Web Page".into(),
-        "rtf" => "Rich Text Format".into(),
-        "odt" => "OpenDocument Text".into(),
-        "ott" => "OpenDocument Text Template".into(),
-        "fodt" => "Flat OpenDocument Text".into(),
-        "tex" => "LaTeX".into(),
-        "png" => "PNG Image".into(),
-        "xml" => "XML".into(),
-        other => other.to_ascii_uppercase(),
-    }
+/// The picker label includes the extension so translators can place the suffix.
+fn format_label(ext: &str) -> String {
+    let label = match ext {
+        NATIVE_EXT => tl!("Lantern Word document (*.lword)"),
+        "docx" => tl!("Office Open XML Document (*.docx)"),
+        "docm" => tl!("Office Open XML Macro-Enabled Document (*.docm)"),
+        "dotx" => tl!("Office Open XML Template (*.dotx)"),
+        "dotm" => tl!("Office Open XML Macro-Enabled Template (*.dotm)"),
+        "pdf" => tl!("PDF (*.pdf)"),
+        "txt" => tl!("Plain Text (*.txt)"),
+        "md" => tl!("Markdown (*.md)"),
+        "html" => tl!("Web Page (*.html)"),
+        "epub" => tl!("EPUB (*.epub)"),
+        "rtf" => tl!("Rich Text Format (*.rtf)"),
+        "odt" => tl!("OpenDocument Text (*.odt)"),
+        "ott" => tl!("OpenDocument Text Template (*.ott)"),
+        "fodt" => tl!("Flat OpenDocument Text (*.fodt)"),
+        "tex" => tl!("LaTeX (*.tex)"),
+        "png" => tl!("PNG Image (*.png)"),
+        "xml" => tl!("XML (*.xml)"),
+        other => return format!("{} (*.{other})", other.to_ascii_uppercase()),
+    };
+    label.to_string()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::save_filters;
+    use super::{format_label, save_filters};
+
+    #[test]
+    fn every_save_type_has_a_catalog_key() {
+        use crate::i18n::{Lang, apply_language, current};
+
+        let catalog = include_str!("../locales/en/lantern-word.tsv");
+        let keys: Vec<_> = catalog
+            .lines()
+            .filter_map(|row| {
+                let (context, rest) = row.split_once('\t')?;
+                let (source, translation) = rest.split_once('\t')?;
+                (context.is_empty() && !translation.is_empty()).then_some(source)
+            })
+            .collect();
+        let labels = || {
+            lantern_word_engine::io::SAVE_EXTS
+                .iter()
+                .map(|ext| format_label(ext))
+                .chain(crate::print_page::export_formats_list().into_iter().map(|(label, _)| label.to_string()))
+                .collect::<Vec<_>>()
+        };
+        let previous = current();
+        apply_language(Lang::EN);
+        let english = labels();
+        apply_language(Lang::PSEUDO);
+        let pseudo = labels();
+        apply_language(previous);
+
+        for (key, shown) in english.iter().zip(&pseudo) {
+            assert!(keys.contains(&key.as_str()), "missing save type key: {key}");
+            assert_ne!(shown, key, "save type bypasses translation: {key}");
+        }
+    }
 
     /// #1399, #689: the type list has one entry per format, the suggested name's own format first
     /// (a name typed without an extension then gets it), every savable extension exactly once.

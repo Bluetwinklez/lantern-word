@@ -79,6 +79,66 @@ pub use lantern_word_layout as layout;
 pub use lantern_word_proof as proof;
 pub use lantern_word_render as render;
 
+/// Stable identities for engine failures presented in the interface. Display keeps the
+/// diagnostic text used by command clients; the UI looks up its own wording by variant.
+#[derive(Debug, thiserror::Error, Clone, PartialEq)]
+pub enum ErrorCode {
+    #[error("ODT: no reader")]
+    OdtReaderUnavailable,
+    #[error("{name}: this document was made by a newer version of Lantern Word (format version {version})")]
+    NewerNativeVersion { name: String, version: u64 },
+    #[error("{0}: this document was made by a newer version of Lantern Word")]
+    NewerNativeDocument(String),
+    #[error("{0}: missing or unsupported Lantern Word document header")]
+    UnsupportedNativeHeader(String),
+    #[error("{0}: can't open web pages")]
+    WebPageReaderUnavailable(String),
+    #[error("{0}: can't open web archives")]
+    WebArchiveReaderUnavailable(String),
+    #[error("{0}: not a document or text file Lantern Word can open")]
+    UnrecognizedDocument(String),
+    #[error("{name}: not a document Lantern Word can open ({detail})")]
+    CannotOpenDocument { name: String, detail: String },
+    #[error("{name}: unsupported format `.{extension}` (not a document or text file)")]
+    UnsupportedOpenFormat { name: String, extension: String },
+    #[error("{name}: can't save as `.{extension}`")]
+    UnsupportedSaveFormat { name: String, extension: String },
+    #[error("PDF/A requires a .pdf output")]
+    PdfARequiresPdf,
+    #[error("PDF/UA requires a .pdf output")]
+    PdfUaRequiresPdf,
+    #[error("PDF/A cannot be encrypted")]
+    PdfACannotEncrypt,
+    #[error("{0} was changed or removed by another program after it was opened or saved here")]
+    ChangedOnDisk(String),
+    #[error("{0} could not be checked against the file as it was opened or saved here")]
+    FileNotChecked(String),
+    #[error("The document's save destination or settings changed while saving.")]
+    SaveDestinationChanged,
+    #[error("the page range is too long")]
+    PrintRangeTooLong,
+    #[error("the document has no pages")]
+    NoDocumentPages,
+    #[error("`{0}` isn't a page or a range like 2-4")]
+    InvalidPrintRange(String),
+    #[error("page {0} doesn't exist; the document has 1 page")]
+    PrintPageOutsideSinglePage(usize),
+    #[error("page {page} doesn't exist; the document has {total} pages")]
+    PrintPageOutsideDocument { page: usize, total: usize },
+    #[error("`{0}` runs backwards")]
+    ReversedPrintRange(String),
+    #[error("type the pages to print, like 1-3, 5")]
+    MissingPrintRange,
+    #[error("unknown range `{0}`; use all, current, selection or custom")]
+    UnknownPrintRange(String),
+    #[error("unknown parity `{0}`; use all, odd or even")]
+    UnknownPrintParity(String),
+    #[error("no pages to print with these settings")]
+    NoPrintPages,
+    #[error("{pages} pages × {copies} copies is more than the {limit} pages one print job can hold")]
+    PrintJobTooLarge { pages: usize, copies: u32, limit: usize },
+}
+
 #[derive(Debug, thiserror::Error, Clone, PartialEq)]
 pub enum CmdError {
     #[error("unknown command `{0}`")]
@@ -91,6 +151,10 @@ pub enum CmdError {
     ClipboardEmpty,
     #[error("{0}")]
     Failed(String),
+    #[error(transparent)]
+    Coded(#[from] ErrorCode),
+    #[error("bad parameters: {0}")]
+    CodedParams(ErrorCode),
 }
 
 impl From<lantern_word_doc::DocError> for CmdError {

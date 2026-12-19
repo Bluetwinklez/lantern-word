@@ -411,6 +411,74 @@ pub fn tr(lang: Lang, s: &str) -> &str {
     lang.i18n().t(lang.lang, s)
 }
 
+/// Render an engine failure for a user-facing status, dialog or print preview.
+pub(crate) fn engine_error(error: &lantern_word_engine::CmdError) -> String {
+    use lantern_word_engine::{CmdError, ErrorCode};
+
+    let code = match error {
+        CmdError::Coded(code) | CmdError::CodedParams(code) => code,
+        CmdError::ClipboardEmpty => return tl!("the clipboard is empty").to_string(),
+        _ => return error.to_string(),
+    };
+    match code {
+        ErrorCode::OdtReaderUnavailable => tl!("ODT: no reader").to_string(),
+        ErrorCode::NewerNativeVersion { name, version } => fmt(
+            tl!("{name}: this document was made by a newer version of Lantern Word (format version {version})"),
+            &[("name", name), ("version", &version.to_string())],
+        ),
+        ErrorCode::NewerNativeDocument(name) => {
+            fmt(tl!("{name}: this document was made by a newer version of Lantern Word"), &[("name", name)])
+        }
+        ErrorCode::UnsupportedNativeHeader(name) => {
+            fmt(tl!("{name}: missing or unsupported Lantern Word document header"), &[("name", name)])
+        }
+        ErrorCode::WebPageReaderUnavailable(name) => fmt(tl!("{name}: can't open web pages"), &[("name", name)]),
+        ErrorCode::WebArchiveReaderUnavailable(name) => fmt(tl!("{name}: can't open web archives"), &[("name", name)]),
+        ErrorCode::UnrecognizedDocument(name) => fmt(tl!("{name}: not a document or text file Lantern Word can open"), &[("name", name)]),
+        ErrorCode::CannotOpenDocument { name, detail } => {
+            fmt(tl!("{name}: not a document Lantern Word can open ({detail})"), &[("name", name), ("detail", detail)])
+        }
+        ErrorCode::UnsupportedOpenFormat { name, extension } => fmt(
+            tl!("{name}: unsupported format `.{extension}` (not a document or text file)"),
+            &[("name", name), ("extension", extension)],
+        ),
+        ErrorCode::UnsupportedSaveFormat { name, extension } => {
+            fmt(tl!("{name}: can't save as `.{extension}`"), &[("name", name), ("extension", extension)])
+        }
+        ErrorCode::PdfARequiresPdf => tl!("PDF/A requires a .pdf output").to_string(),
+        ErrorCode::PdfUaRequiresPdf => tl!("PDF/UA requires a .pdf output").to_string(),
+        ErrorCode::PdfACannotEncrypt => tl!("PDF/A cannot be encrypted").to_string(),
+        ErrorCode::ChangedOnDisk(name) => {
+            fmt(tl!("{name} was changed or removed by another program after it was opened or saved here"), &[("name", name)])
+        }
+        ErrorCode::FileNotChecked(name) => {
+            fmt(tl!("{name} could not be checked against the file as it was opened or saved here"), &[("name", name)])
+        }
+        ErrorCode::SaveDestinationChanged => tl!("The document's save destination or settings changed while saving.").to_string(),
+        ErrorCode::PrintRangeTooLong => tl!("the page range is too long").to_string(),
+        ErrorCode::NoDocumentPages => tl!("the document has no pages").to_string(),
+        ErrorCode::InvalidPrintRange(range) => fmt(tl!("`{range}` isn't a page or a range like 2-4"), &[("range", range)]),
+        ErrorCode::PrintPageOutsideSinglePage(page) => {
+            fmt(tl!("page {page} doesn't exist. The document has 1 page."), &[("page", &page.to_string())])
+        }
+        ErrorCode::PrintPageOutsideDocument { page, total } => fmt(
+            tl!("page {page} doesn't exist. The document has {total} pages."),
+            &[("page", &page.to_string()), ("total", &total.to_string())],
+        ),
+        ErrorCode::ReversedPrintRange(range) => fmt(tl!("`{range}` runs backwards"), &[("range", range)]),
+        ErrorCode::MissingPrintRange => tl!("type the pages to print, like 1-3, 5").to_string(),
+        ErrorCode::UnknownPrintRange(range) => {
+            fmt(tl!("Unknown range `{range}`. Use all, current, selection or custom."), &[("range", range)])
+        }
+        ErrorCode::UnknownPrintParity(parity) => fmt(tl!("Unknown parity `{parity}`. Use all, odd or even."), &[("parity", parity)]),
+        ErrorCode::NoPrintPages => tl!("no pages to print with these settings").to_string(),
+        ErrorCode::PrintJobTooLarge { pages, copies, limit } => fmt(
+            tl!("{pages} pages × {copies} copies is more than the {limit} pages one print job can hold"),
+            &[("pages", &pages.to_string()), ("copies", &copies.to_string()), ("limit", &limit.to_string())],
+        ),
+    }
+}
+
 /// A style's name as the interface shows it: built-in styles (`Normal`, `Heading 2`, `TOC 3`) in
 /// the current language, styles the author made exactly as named. Display only: the document,
 /// commands and saved files keep the English name.

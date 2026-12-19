@@ -396,7 +396,7 @@ fn read_document(
     } else {
         crate::io::read_open_path(std::path::Path::new(path), password, region, allow_large)
     };
-    parsed.map(|(doc, encrypted)| (Some(doc), encrypted)).map_err(CmdError::Failed)
+    parsed.map(|(doc, encrypted)| (Some(doc), encrypted))
 }
 
 fn uses_normal_formatting(path: &str) -> bool {
@@ -520,20 +520,20 @@ fn save(s: &mut Session, v: &Value) -> CmdResult {
     let doc = copy.as_ref().unwrap_or(&s.doc);
     let mut metric_font_notices = None;
     let written = match &exact {
-        Some(text) => crate::io::save_text_path_checked(path, text, unchanged),
+        Some(text) => crate::io::save_text_path_checked(path, text, unchanged).map_err(CmdError::Failed),
         None if *report_fonts => {
             crate::io::save_pdf_with_font_notices(path, doc, opts, unchanged).map(|(stamp, notices)| {
                 metric_font_notices = Some(notices);
                 stamp
             })
         }
-        None => crate::io::save_path_checked(path, doc, password, opts, unchanged),
+        None => crate::io::save_path_coded(path, doc, password, opts, unchanged),
     };
     let encrypted = password.is_some() && crate::io::can_encrypt(&path.to_string_lossy());
     if written.is_err() || as_copy {
         (s.doc.settings.zoom, s.doc.core.last_modified_by, s.doc.core.created, s.doc.core.modified, s.doc.core.revision) = before_stamp;
     }
-    let stamp = written.map_err(CmdError::Failed)?;
+    let stamp = written?;
     let output = SaveOutput { stamp, encrypted, exact, rewritten, notices: metric_font_notices };
     Ok(plan.finish(s, output, true))
 }
@@ -571,13 +571,13 @@ fn plan_save(s: &mut Session, v: &Value, path: PathBuf, as_copy: bool, check_dis
     // Without a record of how the file looked (it was missing a moment when it was read, say),
     // nothing says another program left it alone: no conditional write over it.
     if own_conditional && unchanged.is_none() {
-        return Err(CmdError::Failed(format!("{} could not be checked against the file as it was opened or saved here", name())));
+        return Err(crate::ErrorCode::FileNotChecked(name()).into());
     }
     if check_disk
         && let Some(stamp) = unchanged
         && crate::io::file_stamp(&path) != Some(stamp)
     {
-        return Err(CmdError::Failed(format!("{} was changed or removed by another program after it was opened or saved here", name())));
+        return Err(crate::ErrorCode::ChangedOnDisk(name()).into());
     }
     if as_copy && v.get("password").is_some_and(|pw| !pw.is_null()) {
         return Err(CmdError::Params("`password` changes the document's own saves, so it can't come with `copy` (use file.encrypt)".into()));
@@ -735,10 +735,10 @@ pub fn pdf_a_option(v: &Value, name: &str) -> Result<Option<lantern_word_pdf::Pd
         _ => return Err(CmdError::Params(r#"`pdfA` must be "1b" or "2b""#.into())),
     };
     if !name.as_bytes().last_chunk::<4>().is_some_and(|suffix| suffix.eq_ignore_ascii_case(b".pdf")) {
-        return Err(CmdError::Params("PDF/A requires a .pdf output".into()));
+        return Err(CmdError::CodedParams(crate::ErrorCode::PdfARequiresPdf));
     }
     if v.get("password").is_some_and(|pw| !pw.is_null()) {
-        return Err(CmdError::Params("PDF/A cannot be encrypted".into()));
+        return Err(CmdError::CodedParams(crate::ErrorCode::PdfACannotEncrypt));
     }
     Ok(Some(profile))
 }
@@ -755,7 +755,7 @@ pub fn pdf_ua_option(v: &Value, name: &str) -> Result<bool, CmdError> {
         return Ok(false);
     }
     if !name.as_bytes().last_chunk::<4>().is_some_and(|suffix| suffix.eq_ignore_ascii_case(b".pdf")) {
-        return Err(CmdError::Params("PDF/UA requires a .pdf output".into()));
+        return Err(CmdError::CodedParams(crate::ErrorCode::PdfUaRequiresPdf));
     }
     if v.get("pdfA").and_then(Value::as_str) == Some("1b") {
         return Err(CmdError::Params("PDF/UA combines with PDF/A-2b, not PDF/A-1b".into()));
