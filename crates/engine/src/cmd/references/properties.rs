@@ -49,7 +49,7 @@ pub(super) fn text_result(instr: &str, text: String) -> String {
 
 /// The property name of a `DOCPROPERTY` field: the word (or quoted text) after the field name,
 /// before any switch (`DOCPROPERTY "Project Name" \* MERGEFORMAT`).
-pub(super) fn doc_property_arg(instr: &str) -> Option<String> {
+pub(in crate::cmd) fn doc_property_arg(instr: &str) -> Option<String> {
     let rest = instr.trim().split_once(char::is_whitespace)?.1.trim_start();
     let name = match rest.strip_prefix('"') {
         Some(q) => q.split('"').next().unwrap_or(""),

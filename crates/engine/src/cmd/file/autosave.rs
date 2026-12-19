@@ -1,11 +1,11 @@
 use std::path::PathBuf;
 
-use lantern_word_doc::{Document, Zoom};
+use lantern_word_doc::{Document, InlineObject, StoryRef, Zoom};
 use serde_json::Value;
 
 use crate::{Session, io};
 use super::{SaveOutput, SavePlan, export_options, is_word_2003_file, plan_save};
-use crate::cmd::{insert, md_source};
+use crate::cmd::{insert, md_source, references::doc_property_arg};
 
 /// The active document must still have the same identity, content and save state at commit.
 /// Password and path can change independently of the document revision.
@@ -29,6 +29,7 @@ pub struct AutoSaveSnapshot {
 
 pub struct PreparedAutoSave {
     staged: io::StagedSave,
+    has_save_metadata_fields: bool,
     zoom: Option<Zoom>,
     modified: String,
     created: String,
@@ -121,9 +122,33 @@ impl AutoSaveKey {
         session.doc.core.revision = prepared.save_revision;
         session.md_file = Default::default();
         session.dirty = false;
-        session.relayout();
+        if prepared.has_save_metadata_fields {
+            session.relayout();
+        }
         Ok(())
     }
+}
+
+fn has_save_metadata_fields(doc: &Document) -> bool {
+    std::iter::once(StoryRef::Body).chain(doc.parts.keys().copied().map(StoryRef::Part)).any(|story| {
+        doc.para_paths(story).into_iter().filter_map(|path| doc.para(story, &path)).any(|para| {
+            para.objects.iter().any(|object| {
+                let InlineObject::Field { instr, locked: false, .. } = object else { return false };
+                match lantern_word_layout::fields::field_name(instr).as_str() {
+                    "CREATEDATE" | "SAVEDATE" | "REVNUM" | "LASTSAVEDBY" => true,
+                    "DOCPROPERTY" => doc_property_arg(instr).is_some_and(|name| {
+                        doc.custom_prop(&name).is_none()
+                            && matches!(
+                                name.trim().to_ascii_lowercase().as_str(),
+                                "lastmodifiedby" | "last modified by" | "lastsavedby" | "last saved by"
+                                    | "revisionnumber" | "revision number" | "revision"
+                            )
+                    }),
+                    _ => false,
+                }
+            })
+        })
+    })
 }
 
 impl AutoSaveSnapshot {
@@ -134,6 +159,8 @@ impl AutoSaveSnapshot {
             let file = self.path.file_name().map_or_else(|| name.clone(), |n| n.to_string_lossy());
             format!("{file} could not be checked against the file as it was opened or saved here")
         })?;
+        // Check the live document's snapshot before save-only cleanup removes temporary stories.
+        let has_save_metadata_fields = has_save_metadata_fields(&self.doc);
         let staged = io::StagedSave::new(self.path.clone(), unchanged, || {
             super::check_output_password(self.password.as_ref(), &name)?;
             self.options.word2003 = self.path.extension().and_then(|ext| ext.to_str()).is_some_and(|ext| ext.eq_ignore_ascii_case("xml"))
@@ -143,6 +170,7 @@ impl AutoSaveSnapshot {
         })?;
         Ok(PreparedAutoSave {
             staged,
+            has_save_metadata_fields,
             zoom: self.doc.settings.zoom,
             modified: self.doc.core.modified,
             created: self.doc.core.created,
@@ -272,6 +300,42 @@ impl PreparedSave {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn autosave_without_savedate_keeps_the_layout_cache() {
+        let dir = std::env::temp_dir().join(format!("lantern-word-autosave-layout-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("draft.lword");
+
+        for (instr, keeps_layout) in [
+            ("AUTHOR", true),
+            (r#"sAvEdAtE \@ "yyyy-MM-dd""#, false),
+            ("REVNUM", false),
+            ("LASTSAVEDBY", false),
+            (r#"DOCPROPERTY "Revision Number""#, false),
+        ] {
+            let mut s = Session::new(Document::new());
+            s.run("insert.field", &serde_json::json!({"instr": instr, "result": "Stored result"})).unwrap();
+            std::fs::write(&path, io::save_bytes("draft.lword", &s.doc).unwrap()).unwrap();
+            s.path = Some(path.clone());
+            s.disk_stamp = io::file_stamp(&path);
+            s.touch();
+            let revision = s.doc.core.revision;
+            let (key, snapshot) = AutoSaveKey::snapshot(&s).unwrap();
+            let prepared = snapshot.write().unwrap();
+            let cached = s.layout();
+
+            key.commit(&mut s, prepared).unwrap();
+
+            assert!(!s.dirty);
+            assert_eq!(std::sync::Arc::ptr_eq(&cached, &s.layout()), keeps_layout, "{instr}");
+            assert_eq!(s.doc.core.revision, revision + 1);
+            assert_eq!(io::open_path(&path).unwrap().core.revision, revision + 1);
+        }
+
+        std::fs::remove_file(path).unwrap();
+        std::fs::remove_dir(dir).unwrap();
+    }
 
     #[test]
     fn autosave_key_rejects_new_edits_and_save_state_changes() {
