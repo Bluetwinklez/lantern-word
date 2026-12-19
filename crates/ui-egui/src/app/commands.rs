@@ -241,10 +241,10 @@ impl WordApp {
     }
 
     fn execute_command(&mut self, id: &str, params: Value, bitmap_if_empty: bool) -> Result<Value, String> {
-        self.execute_command_with_open(id, params, bitmap_if_empty, None)
+        self.execute_command_with_open(id, &params, bitmap_if_empty, None)
     }
 
-    fn execute_command_with_open(&mut self, id: &str, params: Value, bitmap_if_empty: bool, input: Option<PreparedOpen>) -> Result<Value, String> {
+    fn execute_command_with_open(&mut self, id: &str, params: &Value, bitmap_if_empty: bool, input: Option<PreparedOpen>) -> Result<Value, String> {
         self.clear_command_targets(id);
         if let Some(error) = self.document_required_error(id) {
             return Err(error);
@@ -254,34 +254,34 @@ impl WordApp {
             self.status(error.clone());
             return Err(error);
         }
-        if let Some(r) = self.ui_command(id, &params) {
+        if let Some(r) = self.ui_command(id, params) {
             return r;
         }
         if id == "review.resolveComment" {
-            self.save_comment_drafts_before_resolve(&params)?;
+            self.save_comment_drafts_before_resolve(params)?;
         }
         if id == "file.close" {
-            return self.close_document(&params);
+            return self.close_document(params);
         }
         // `file.closeDocument` closes the document its `id` names (the active one by default):
         // the same unsaved work would go with it, so it needs the same explicit `force` (#3274).
         if id == "file.closeDocument"
-            && let Some(e) = crate::control::close_refused(self, id, &params)
+            && let Some(e) = crate::control::close_refused(self, id, params)
         {
             return Err(e.into());
         }
         if id == "file.autosave" {
-            let r = self.set_autosave(&params);
+            let r = self.set_autosave(params);
             if let Err(e) = &r {
                 self.status(e.clone());
             }
             return r;
         }
-        if let Some(r) = table_pen::toggle(self, id, &params) {
+        if let Some(r) = table_pen::toggle(self, id, params) {
             return r;
         }
         let ctx = self.ctx.clone();
-        if let Some(r) = zotero::command(self, id, &params, ctx.as_ref()) {
+        if let Some(r) = zotero::command(self, id, params, ctx.as_ref()) {
             if let Err(e) = &r {
                 self.status(e.clone());
             }
@@ -295,9 +295,9 @@ impl WordApp {
             let name = if id == "file.exportPdf" && !has_pdf_suffix { format!("{name}.pdf") } else { name };
             // `copy` (File › Export, #6131) writes a copy: the document keeps its unsaved changes,
             // its name and its save stamps, as for a PDF.
-            let pdf_a = lantern_word_engine::cmd::file::pdf_a_option(&params, &name).map_err(|e| e.to_string())?;
-            let pdf_ua = lantern_word_engine::cmd::file::pdf_ua_option(&params, &name).map_err(|e| e.to_string())?;
-            let as_copy = self.copy_save(id, &name, &params)?;
+            let pdf_a = lantern_word_engine::cmd::file::pdf_a_option(params, &name).map_err(|e| e.to_string())?;
+            let pdf_ua = lantern_word_engine::cmd::file::pdf_ua_option(params, &name).map_err(|e| e.to_string())?;
+            let as_copy = self.copy_save(id, &name, params)?;
             // A save with a password encrypts this and later saves (`file.save`'s `password`).
             if matches!(id, "file.save" | "file.saveAs")
                 && let Some(pw) = params.get("password").filter(|v| !v.is_null())
@@ -338,7 +338,7 @@ impl WordApp {
             let opts = lantern_word_engine::io::ExportOptions {
                 pdf_a,
                 pdf_ua,
-                ..lantern_word_engine::cmd::file::export_options(&self.session, &params)
+                ..lantern_word_engine::cmd::file::export_options(&self.session, params)
             };
             let bytes = match lantern_word_engine::io::save_bytes_with(&name, &self.session.doc, password, &opts) {
                 Ok(bytes) => bytes,
@@ -401,9 +401,9 @@ impl WordApp {
         let old_path = self.session.path.clone();
         let stroke_undo_keeps_view = id == "edit.undo" && self.session.stroke_undo_keeps_selection();
         let r = match input {
-            Some(input) => self.session.run_prepared_open(id == "file.newFromTemplate", &params, input),
-            None if self.ime_origin => self.session.run_ime(id, &params),
-            None => self.session.run(id, &params),
+            Some(input) => self.session.run_prepared_open(id == "file.newFromTemplate", params, input),
+            None if self.ime_origin => self.session.run_ime(id, params),
+            None => self.session.run(id, params),
         };
         // Only the engine's no-content result can fall back. Protection and insertion failures
         // still report their own error, and the empty paste did not create an undo step.
@@ -435,7 +435,7 @@ impl WordApp {
             self.sync_document();
         }
         if let Ok(v) = &r {
-            self.note_file_on_disk(id, &params, v);
+            self.note_file_on_disk(id, params, v);
         }
         if let Ok(v) = &r {
             self.report_rewritten_save(id, v);
@@ -455,7 +455,7 @@ impl WordApp {
             self.ui.recent.retain(|r| *r != old);
         }
         if let Ok(v) = &r {
-            self.keep_web_font(id, &params, v);
+            self.keep_web_font(id, params, v);
         }
         self.after_command(id, r.is_ok() && stroke_undo_keeps_view);
         panes::after_comment_command(self, id, r.is_ok());
@@ -489,7 +489,8 @@ impl WordApp {
         }
     }
 
-    /// User commands can ask for a supported Save As target or an opening password (#55).
+    /// User commands can ask for a supported Save As target, an opening password, or
+    /// confirmation to open a large file.
     /// Scripts and agents use [`WordApp::execute`], which never opens these dialogs.
     pub(crate) fn execute_user(&mut self, id: &str, params: Value) -> Result<Value, String> {
         // Legacy Word files are import-only (#2445). Only a user's implicit Save asks for
@@ -545,32 +546,30 @@ impl WordApp {
 
     pub(super) fn finish_user_command(&mut self, id: &str, params: Value, input: Option<PreparedOpen>) -> Result<Value, String> {
         // Opening a file, or a new document from a template, reads a file that may be protected.
-        let retry = matches!(id, "file.open" | "file.newFromTemplate").then(|| params.clone());
-        let retry_path = retry.clone();
+        let can_retry = matches!(id, "file.open" | "file.newFromTemplate");
         #[cfg(not(target_arch = "wasm32"))]
         let background = input.is_some();
-        let r = self.execute_command_with_open(id, params, false, input);
-        #[cfg(not(target_arch = "wasm32"))]
-        if background
-            && let (Err(e), Some(params)) = (&r, retry.as_ref())
-            && lantern_word_engine::io::wrong_password(e)
+        let r = self.execute_command_with_open(id, &params, false, input);
+        if let Err(e) = &r
+            && can_retry
         {
+            use lantern_word_engine::io;
             let path = params.get("path").and_then(Value::as_str).unwrap_or("");
-            let name = std::path::Path::new(path).file_name().map_or_else(|| path.into(), |n| n.to_string_lossy().into_owned());
-            dialogs::prompts::retry_open_password(self, &name, id, params.clone());
-            return Ok(json!({"pending": "password"}));
-        }
-        if let (Err(e), Some(params)) = (&r, retry)
-            && lantern_word_engine::io::needs_password(e)
-        {
-            let path = params.get("path").and_then(Value::as_str).unwrap_or("");
-            let name = std::path::Path::new(path).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| path.to_string());
-            dialogs::prompts::open_password(self, &name, id, params);
-            return Ok(json!({"pending": "password"}));
-        }
-        // Whoever asked, a failed open names the file and the cause (#1103).
-        if let (Err(e), Some(params)) = (&r, retry_path) {
-            let path = params.get("path").and_then(Value::as_str).unwrap_or("");
+            if io::needs_large_open_permission(e) {
+                dialogs::prompts::open_large_document(self, id, params);
+                return Ok(json!({"pending": "largeOpen"}));
+            }
+            let name = std::path::Path::new(path).file_name().map_or_else(|| path.to_owned(), |n| n.to_string_lossy().into_owned());
+            #[cfg(not(target_arch = "wasm32"))]
+            if background && io::wrong_password(e) {
+                dialogs::prompts::retry_open_password(self, &name, id, params);
+                return Ok(json!({"pending": "password"}));
+            }
+            if io::needs_password(e) {
+                dialogs::prompts::open_password(self, &name, id, params);
+                return Ok(json!({"pending": "password"}));
+            }
+            // Whoever asked, a failed open names the file and the cause (#1103).
             self.report_open_failure(path, e);
         }
         r

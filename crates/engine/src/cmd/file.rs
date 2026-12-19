@@ -99,7 +99,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("file.new", "New", "File", new).key("Mod+N").params(r#"{"template"?: "blank|sample|letter|resume|report"}"#).pure(),
         CommandSpec::new("file.open", "Open", "File", open)
             .key("Mod+O / Mod+F12 / Mod+Alt+F2")
-            .params(r#"{"path": string, "data"?: base64 (the file's bytes; `path` then only names it), "password"?: string (for a password-protected Word or OpenDocument text file)}"#)
+            .params(r#"{"path": string, "data"?: base64 (the file's bytes; `path` then only names it), "password"?: string (for a password-protected Word or OpenDocument text file), "allowLarge"?: bool (permit files over 512 MiB, up to 2 GiB)}"#)
             .pure(),
         CommandSpec::new("file.webdav", "WebDAV", "File › Options", |s, _| {
             s.push_ui_request(json!({"open": "options", "pane": "webdav"}));
@@ -289,18 +289,22 @@ pub struct PreparedOpen {
 pub fn prepare_open(path: &str, v: &Value, region: &lantern_word_geom::Region, template: bool) -> Result<PreparedOpen, CmdError> {
     // A file replaced during the read must fail the subsequent conditional AutoSave.
     let disk_stamp = if !template && p::str(v, "data").is_none() { crate::io::file_stamp(std::path::Path::new(path)) } else { None };
-    let (doc, encrypted) = read_document(path, v, region)?;
+    let allow_large = p::bool(v, "allowLarge") == Some(true);
+    let bytes = p::str(v, "data").map(|data| decode_document_data(data, allow_large)).transpose()?;
+    let (doc, encrypted) = read_document(path, bytes.as_deref(), p::str(v, "password"), region, allow_large)?;
     let markdown = if !template && super::md_source::is_markdown_file(std::path::Path::new(path)) {
-        markdown_file_text(path, v)
+        markdown_file_text(path, bytes.as_deref())
     } else {
         super::md_source::FileText::default()
     };
+    let from_data = bytes.is_some();
+    drop(bytes);
     let counts = if template || uses_normal_formatting(path) {
         None
     } else {
         doc.as_ref().map(|doc| (doc.paragraph_count(), doc.word_count()))
     };
-    let fonts = if p::str(v, "data").is_some() || !crate::io::is_html_path(path) {
+    let fonts = if from_data || !crate::io::is_html_path(path) {
         doc.as_ref().map(crate::io::decode_embedded_fonts).unwrap_or_default()
     } else {
         Vec::new()
@@ -344,13 +348,12 @@ fn finish_open(s: &mut Session, path: &str, v: &Value, input: PreparedOpen) -> C
     Ok(json!({"path": path, "paragraphs": paragraphs, "words": words, "encrypted": encrypted, "alreadyOpen": false, "id": s.document_id()}))
 }
 
-/// A Markdown file's own text as `file.open` finds it: the bytes the caller hands over (base64 in
-/// `data`, the same ones `read_document` decodes), else the head of the file at `path`.
+/// A Markdown file's own text as `file.open` finds it: the decoded bytes the caller hands over,
+/// else the head of the file at `path`.
 /// `FileText::from_bytes` keeps it only when it can be written back as it is.
-fn markdown_file_text(path: &str, v: &Value) -> super::md_source::FileText {
-    if let Some(data) = p::str(v, "data") {
-        // `read_document` has already refused a text it cannot decode.
-        return super::insert::base64_decode(data).map(|bytes| super::md_source::FileText::from_bytes(&bytes)).unwrap_or_default();
+fn markdown_file_text(path: &str, bytes: Option<&[u8]>) -> super::md_source::FileText {
+    if let Some(bytes) = bytes {
+        return super::md_source::FileText::from_bytes(bytes);
     }
     // Without `data`, the file's own bytes; not reachable on the web, where a file only arrives
     // as `data`.
@@ -366,23 +369,32 @@ fn markdown_file_text(path: &str, v: &Value) -> super::md_source::FileText {
     }
 }
 
+fn decode_document_data(data: &str, allow_large: bool) -> Result<Vec<u8>, CmdError> {
+    let symbols = data.bytes().filter(|&b| !matches!(b, b'=' | b' ' | b'\n' | b'\r' | b'\t')).count() as u64;
+    let size = symbols * 3 / 4;
+    crate::io::check_open_size(size, allow_large).map_err(CmdError::Failed)?;
+    let mut out = Vec::new();
+    out.try_reserve_exact(size as usize).map_err(|e| CmdError::Failed(e.to_string()))?;
+    super::insert::decode_base64(data, out).ok_or_else(|| CmdError::Params("bad base64".into()))
+}
+
 /// The document the file at `path` holds (or its bytes, base64 in `data`, with `path` only
 /// naming it), read with `password`, and whether it was encrypted: what `file.open` and
 /// `file.newFromTemplate` read. An empty file (File Explorer's New › Microsoft Word Document makes
 /// one) is a new blank document (#1384). Plain text and Markdown carry no language, so they are
 /// in the editing language.
-fn read_document(path: &str, v: &Value, region: &lantern_word_geom::Region) -> Result<(Option<Document>, bool), CmdError> {
-    let password = p::str(v, "password");
-    let parsed = if let Some(data) = p::str(v, "data") {
-        let bytes = super::insert::base64_decode(data).ok_or_else(|| CmdError::Params("bad base64".into()))?;
+fn read_document(
+    path: &str, bytes: Option<&[u8]>, password: Option<&str>, region: &lantern_word_geom::Region, allow_large: bool,
+) -> Result<(Option<Document>, bool), CmdError> {
+    let parsed = if let Some(bytes) = bytes {
         if bytes.is_empty() {
             return Ok((None, false));
         }
-        crate::io::read_open_bytes(path, &bytes, password, region)
+        crate::io::read_open_bytes(path, bytes, password, region, allow_large)
     } else if crate::io::is_empty_file(std::path::Path::new(path)) {
         return Ok((None, false));
     } else {
-        crate::io::read_open_path(std::path::Path::new(path), password, region)
+        crate::io::read_open_path(std::path::Path::new(path), password, region, allow_large)
     };
     parsed.map(|(doc, encrypted)| (Some(doc), encrypted)).map_err(CmdError::Failed)
 }

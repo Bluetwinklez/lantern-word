@@ -7,6 +7,7 @@
 
 mod fit;
 mod model_bridge;
+mod open_guard;
 
 pub use lantern_docx::{
     DEFAULT_SPIN_COUNT, DocxError, EmbeddedFont, Flavor, MAX_PASSWORD_CHARS, MAX_SOURCES, MAX_XML_FILE, PASSWORD_REQUIRED, PasswordCheck,
@@ -67,6 +68,27 @@ pub fn read_with(bytes: &[u8], opts: &ReadOptions) -> Result<lantern_word_doc::D
         }
     };
 
+    let decrypted;
+    let encrypted = if bytes.starts_with(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1") {
+        lantern_word_doc::cfb_guard::check(bytes).map_err(DocxError::Xml)?;
+        lantern_docx::is_encrypted(bytes)
+    } else {
+        false
+    };
+    let bytes = if encrypted {
+        decrypted = lantern_docx::decrypt(bytes, opts.password)?;
+        decrypted.as_slice()
+    } else {
+        bytes
+    };
+    // A valid ZIP has an end record even if it doesn't start with a local file header.
+    if bytes.len() >= 22 {
+        use lantern_word_doc::zip_guard::DocumentZipError;
+        lantern_word_doc::zip_guard::check_document(bytes, open_guard::MAX_XML_BYTES as u64, open_guard::check_part).map_err(|error| match error {
+            DocumentZipError::Limit(message) => DocxError::Limit(message.into()),
+            DocumentZipError::Invalid(message) => DocxError::Xml(message),
+        })?;
+    }
     let shared_opts =
         lantern_docx::ReadOptions { password: opts.password, chunks: opts.chunks.as_ref().map(|_| &bridge_importer as lantern_docx::ChunkImporter) };
 
@@ -76,6 +98,7 @@ pub fn read_with(bytes: &[u8], opts: &ReadOptions) -> Result<lantern_word_doc::D
 
 /// Read a Word XML file (`.xml`).
 pub fn read_xml(bytes: &[u8]) -> Result<lantern_word_doc::Document, DocxError> {
+    open_guard::check_xml(bytes).map_err(|message| DocxError::Limit(message.into()))?;
     let shared = lantern_docx::read_xml(bytes)?;
     from_shared_model(shared)
 }

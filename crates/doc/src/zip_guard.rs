@@ -2,6 +2,9 @@
 //! A bytes-only check of a ZIP package's declared entry count, run before anything opens the ZIP
 //! (#3660). The logic lives in `lantern-zip`; this wraps its error as a `String`.
 
+mod open;
+pub use open::{DocumentZipError, check_document};
+
 /// Refuse `bytes` when the end record `zip` would use declares more than `max_entries` entries.
 pub fn check(bytes: &[u8], max_entries: u64) -> Result<(), String> {
     lantern_zip::check_entry_count(bytes, max_entries).map_err(|e| e.to_string())

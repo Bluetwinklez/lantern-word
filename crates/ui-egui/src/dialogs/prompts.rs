@@ -5,6 +5,7 @@
 use lantern::ui::dialog::{DialogId, DialogResult, DialogStack, PromptChoice, StackDialog, StandardPrompt, dialog_id};
 use lantern::ui::patterns::form_dialogs::{PasswordDialog, PasswordPurpose, Secret};
 use lantern::ui::runtime::env::Label;
+use lantern_word_engine::file_access;
 use serde_json::{Value, json};
 
 use super::host::{DialogHooks, Keyed, Settle, open_with};
@@ -20,6 +21,7 @@ pub(super) fn open(app: &mut WordApp, name: &str, params: &Value, parent: Option
                 name: text("name").to_owned(),
                 then: text("then").to_owned(),
                 params: params.get("params").cloned().unwrap_or(Value::Null),
+                roots: file_access::current(),
             };
             Some(open_prompt(app, parent, ask, None))
         }
@@ -33,7 +35,7 @@ pub(super) fn open(app: &mut WordApp, name: &str, params: &Value, parent: Option
 #[derive(Clone)]
 enum Ask {
     /// The password of file `name`; `then` runs again with `params` and the password.
-    Open { name: String, then: String, params: Value },
+    Open { name: String, then: String, params: Value, roots: Option<std::sync::Arc<file_access::AutomationRoots>> },
     /// The password the document is saved with, or none to remove it.
     Encrypt,
 }
@@ -89,7 +91,7 @@ impl StackDialog for PasswordPrompt {
 
     fn json_fields(&self) -> Option<Value> {
         Some(match &self.ask {
-            Ask::Open { name, then, params } => json!({"name": name, "then": then, "params": params, "error": self.error}),
+            Ask::Open { name, then, params, .. } => json!({"name": name, "then": then, "params": params, "error": self.error}),
             Ask::Encrypt => json!({"error": self.error}),
         })
     }
@@ -101,7 +103,7 @@ fn open_prompt(app: &mut WordApp, parent: Option<DialogId>, ask: Ask, error: Opt
 
 /// Asks for the password of `name`; once given, `then` runs again with `params` and the password.
 pub(crate) fn open_password(app: &mut WordApp, name: &str, then: &str, params: Value) -> DialogId {
-    open_prompt(app, None, Ask::Open { name: name.to_owned(), then: then.to_owned(), params }, None)
+    open_prompt(app, None, Ask::Open { name: name.to_owned(), then: then.to_owned(), params, roots: file_access::current() }, None)
 }
 
 /// Prompt again after a background reader refused the supplied password.
@@ -111,7 +113,7 @@ pub(crate) fn retry_open_password(app: &mut WordApp, name: &str, then: &str, mut
         object.remove("password");
     }
     let error = tl!("That password isn't right. Check it (passwords are case-sensitive) and try again.").to_string();
-    open_prompt(app, None, Ask::Open { name: name.to_owned(), then: then.to_owned(), params }, Some(error));
+    open_prompt(app, None, Ask::Open { name: name.to_owned(), then: then.to_owned(), params, roots: file_access::current() }, Some(error));
 }
 
 fn settle_password(app: &mut WordApp, _ctx: &egui::Context, id: DialogId) -> Settle {
@@ -122,14 +124,14 @@ fn settle_password(app: &mut WordApp, _ctx: &egui::Context, id: DialogId) -> Set
         return Settle::Done;
     };
     match ask {
-        Ask::Open { name, then, params } => {
+        Ask::Open { name, then, params, roots } => file_access::confine(roots.as_ref(), || {
             let mut p = params.clone();
             if let Some(o) = p.as_object_mut() {
                 o.insert("password".into(), json!(secret.expose()));
             }
             #[cfg(not(target_arch = "wasm32"))]
-            if app.queue_password_open(&then, &p).is_some() {
-                return Settle::Done;
+            if app.queue_open_retry(&then, &p).is_some() {
+                return;
             }
             // `execute`, not `run`: Save Changes was asked when the open began. The command that
             // asked runs again, so a protected template still starts a new document (#3433).
@@ -141,10 +143,10 @@ fn settle_password(app: &mut WordApp, _ctx: &egui::Context, id: DialogId) -> Set
                     } else {
                         e
                     };
-                    open_prompt(app, None, Ask::Open { name, then, params }, Some(error));
+                    open_prompt(app, None, Ask::Open { name, then, params, roots: file_access::current() }, Some(error));
                 }
             }
-        }
+        }),
         Ask::Encrypt => {
             let cleared = secret.expose().is_empty();
             let password = if cleared { Value::Null } else { json!(secret.expose()) };
@@ -159,6 +161,48 @@ fn settle_password(app: &mut WordApp, _ctx: &egui::Context, id: DialogId) -> Set
                 }
             }
         }
+    }
+    Settle::Done
+}
+
+struct LargeOpen {
+    command: String,
+    params: Value,
+    roots: Option<std::sync::Arc<file_access::AutomationRoots>>,
+}
+
+pub(crate) fn open_large_document(app: &mut WordApp, command: &str, params: Value) {
+    let path = params["path"].as_str().unwrap_or("");
+    let name = std::path::Path::new(path).file_name().map_or_else(|| path.into(), |name| name.to_string_lossy());
+    let prompt = StandardPrompt::custom(crate::i18n::fmt(tl!("Open {name}?"), &[("name", name.as_ref())]))
+        .title(tl!("Large document"))
+        .paragraph(tl!("This file exceeds 512 MiB. Opening it can use a lot of memory."))
+        .button(PromptChoice::Cancel, tl!("Cancel"))
+        .button(PromptChoice::Proceed, tl!("Open anyway"))
+        .tag(LargeOpen { command: command.to_owned(), params, roots: file_access::current() });
+    open_with(app, None, Keyed::new("largeOpen", prompt), DialogHooks { prepare: None, settle: settle_large_open });
+}
+
+fn settle_large_open(app: &mut WordApp, _ctx: &egui::Context, id: DialogId) -> Settle {
+    let Some(result) = app.dialog_host.take_by_id::<Keyed<StandardPrompt>>(id) else {
+        return Settle::Keep;
+    };
+    if let DialogResult::Ok(mut answer) = result
+        && matches!(answer.choice, PromptChoice::Proceed)
+        && let Some(LargeOpen { command, mut params, roots }) = answer.take_tag::<LargeOpen>()
+    {
+        params["allowLarge"] = json!(true);
+        file_access::confine(roots.as_ref(), || {
+            #[cfg(not(target_arch = "wasm32"))]
+            if app.queue_open_retry(&command, &params).is_some() {
+                return;
+            }
+            if let Ok(value) = app.execute_held_back(&command, params)
+                && value.get("pending").is_none()
+            {
+                app.ui.backstage = false;
+            }
+        });
     }
     Settle::Done
 }

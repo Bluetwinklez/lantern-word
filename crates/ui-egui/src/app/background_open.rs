@@ -41,7 +41,7 @@ impl WordApp {
         self.enqueue_open(id, params, false)
     }
 
-    pub(crate) fn queue_password_open(&mut self, id: &str, params: &Value) -> Option<Value> {
+    pub(crate) fn queue_open_retry(&mut self, id: &str, params: &Value) -> Option<Value> {
         self.enqueue_open(id, params, true)
     }
 

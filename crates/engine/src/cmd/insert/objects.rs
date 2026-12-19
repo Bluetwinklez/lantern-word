@@ -75,7 +75,10 @@ fn cells_in_language(t: &mut Table, at: &CharProps) {
 
 /// Minimal base64 (standard alphabet, padding optional, whitespace ignored).
 pub fn base64_decode(s: &str) -> Option<Vec<u8>> {
-    let mut out = Vec::with_capacity(s.len() * 3 / 4);
+    decode_base64(s, Vec::with_capacity(s.len() * 3 / 4))
+}
+
+pub(crate) fn decode_base64(s: &str, mut out: Vec<u8>) -> Option<Vec<u8>> {
     let mut buf = 0u32;
     let mut n = 0;
     for c in s.bytes() {

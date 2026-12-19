@@ -21,6 +21,33 @@ fn doc_zip(document_xml: &[u8]) -> Vec<u8> {
     zip(&[("_rels/.rels", ROOT_RELS.as_bytes()), ("word/document.xml", document_xml)])
 }
 
+#[test]
+fn zip_bomb_fixture_is_refused_at_the_directory() {
+    // The small expansion keeps fixture generation cheap and crosses the production ratio floor.
+    let padding = vec![b' '; 2 << 20];
+    let package = zip(&[("_rels/.rels", ROOT_RELS.as_bytes()), ("word/document.xml", &padding)]);
+    assert!(package.len() < 16 << 10);
+    assert!(matches!(read(&package), Err(DocxError::Limit(reason)) if reason.contains("compression ratio")));
+}
+
+#[test]
+fn entity_expansion_fixture_is_refused_in_a_package_and_standalone_xml() {
+    let xml = format!(
+        r#"<!DOCTYPE w:document [<!ENTITY a "text"><!ENTITY b "&a;&a;">]>
+        <w:document {W_NS}><w:body><w:p><w:r><w:t>&b;</w:t></w:r></w:p></w:body></w:document>"#
+    );
+    assert!(matches!(read(&doc_zip(xml.as_bytes())), Err(DocxError::Limit(reason)) if reason.contains("entity declarations")));
+    let utf16: Vec<_> = [0xff, 0xfe].into_iter().chain(xml.encode_utf16().flat_map(u16::to_le_bytes)).collect();
+    assert!(matches!(lantern_word_docx::read_xml(&utf16), Err(DocxError::Limit(reason)) if reason.contains("entity declarations")));
+}
+
+#[test]
+fn hundred_thousand_nested_elements_are_refused() {
+    let xml = format!("<w:document {W_NS}><w:body>{}{}</w:body></w:document>", "<x>".repeat(100_000), "</x>".repeat(100_000));
+    assert!(matches!(read(&doc_zip(xml.as_bytes())), Err(DocxError::Limit(reason)) if reason.contains("XML nesting")));
+    assert!(matches!(lantern_word_docx::read_xml(xml.as_bytes()), Err(DocxError::Limit(reason)) if reason.contains("XML nesting")));
+}
+
 fn sample() -> Vec<u8> {
     let mut d = lantern_word_doc::Document::from_text("Hello world\nSecond paragraph with more text\nThird");
     let t = lantern_word_doc::Table::new(2, 2, 200.0);

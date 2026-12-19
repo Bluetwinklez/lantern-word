@@ -15,6 +15,30 @@ const NATIVE_HEADER_PREFIX: &[u8] = b"LANTERN-WORD/";
 const NATIVE_VERSION: u64 = 1;
 const UTF8_BOM: &[u8] = &[0xEF, 0xBB, 0xBF];
 
+const DEFAULT_OPEN_BYTES: u64 = 512 << 20;
+const MAX_OPEN_BYTES: u64 = 2 << 30;
+const LARGE_DOCUMENT: &str = "The document exceeds the 512 MiB open limit.";
+const DOCUMENT_TOO_LARGE: &str = "The document exceeds the 2 GiB open limit.";
+
+/// Whether the document can be retried with explicit permission to open a large file.
+pub fn needs_large_open_permission(error: &str) -> bool {
+    error == LARGE_DOCUMENT
+}
+
+pub(crate) fn open_limit(allow_large: bool) -> u64 {
+    if allow_large { MAX_OPEN_BYTES } else { DEFAULT_OPEN_BYTES }
+}
+
+pub(crate) fn check_open_size(size: u64, allow_large: bool) -> Result<(), String> {
+    if size > MAX_OPEN_BYTES {
+        return Err(DOCUMENT_TOO_LARGE.into());
+    }
+    if size > open_limit(allow_large) {
+        return Err(LARGE_DOCUMENT.into());
+    }
+    Ok(())
+}
+
 /// Formats Lantern Word opens.
 pub const OPEN_EXTS: &[&str] = &[
     NATIVE_EXT,
@@ -221,12 +245,15 @@ pub fn region_page(region: &lantern_word_geom::Region) -> lantern_word_doc::Sect
 /// [`open_bytes_with`] in `region`: a file that gives no page size opens on the region's paper
 /// (see [`region_page`]); a document with its own page size keeps it.
 pub fn open_bytes_in(name: &str, bytes: &[u8], password: Option<&str>, region: &lantern_word_geom::Region) -> Result<(Document, bool), String> {
-    let (doc, encrypted) = read_open_bytes(name, bytes, password, region)?;
+    let (doc, encrypted) = read_open_bytes(name, bytes, password, region, false)?;
     register_embedded_fonts(decode_embedded_fonts(&doc));
     Ok((doc, encrypted))
 }
 
-pub(crate) fn read_open_bytes(name: &str, bytes: &[u8], password: Option<&str>, region: &lantern_word_geom::Region) -> Result<(Document, bool), String> {
+pub(crate) fn read_open_bytes(
+    name: &str, bytes: &[u8], password: Option<&str>, region: &lantern_word_geom::Region, allow_large: bool,
+) -> Result<(Document, bool), String> {
+    check_open_size(bytes.len() as u64, allow_large)?;
     read_bytes(name, bytes, password, &region_page(region))
 }
 
@@ -573,7 +600,7 @@ pub fn open_path_with(path: &std::path::Path, password: Option<&str>) -> Result<
 /// [`open_path_with`] in `region` (see [`open_bytes_in`]).
 #[cfg(not(target_arch = "wasm32"))]
 pub fn open_path_in(path: &std::path::Path, password: Option<&str>, region: &lantern_word_geom::Region) -> Result<(Document, bool), String> {
-    let (doc, encrypted) = read_open_path(path, password, region)?;
+    let (doc, encrypted) = read_open_path(path, password, region, false)?;
     if !is_html_path(&path.to_string_lossy()) {
         register_embedded_fonts(decode_embedded_fonts(&doc));
     }
@@ -586,9 +613,9 @@ pub(crate) fn is_html_path(name: &str) -> bool {
 
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn read_open_path(
-    path: &std::path::Path, password: Option<&str>, region: &lantern_word_geom::Region,
+    path: &std::path::Path, password: Option<&str>, region: &lantern_word_geom::Region, allow_large: bool,
 ) -> Result<(Document, bool), String> {
-    let bytes = read_document(path)?;
+    let bytes = read_document_with_limit(path, allow_large)?;
     let name = path.to_string_lossy();
     if is_html_path(&name) {
         // Pictures referenced by a relative path load from beside the HTML file.
@@ -599,32 +626,78 @@ pub(crate) fn read_open_path(
         opened(&mut doc);
         return Ok((doc, false));
     }
-    read_open_bytes(&name, &bytes, password, region)
+    read_open_bytes(&name, &bytes, password, region, allow_large)
 }
 
-/// Largest document file opened by path.
-#[cfg(not(target_arch = "wasm32"))]
-const MAX_DOCUMENT: u64 = 2u64 << 30;
-
 /// The bytes of the document at `path`, read as `file.open` reads a path: inside the automation
-/// read root, and only a regular file of at most 2 GB. A named pipe would block the open and a
-/// device such as `/dev/zero` would never end ([`read_regular_file`]). Public for the app, which
-/// opens a file whose name isn't valid Unicode through `file.open`'s `data` (#1440).
+/// read root, and only a regular file of at most 512 MiB. Public for the app, which opens a file
+/// whose name isn't valid Unicode through `file.open`'s `data` (#1440).
 #[cfg(not(target_arch = "wasm32"))]
 pub fn read_document(path: &std::path::Path) -> Result<Vec<u8>, String> {
+    read_document_with_limit(path, false)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn read_document_with_limit(path: &std::path::Path, allow_large: bool) -> Result<Vec<u8>, String> {
     crate::file_access::check_read(&path.to_string_lossy())?;
-    let meta = std::fs::metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    if !meta.is_file() {
-        return Err(format!("{}: not a file", path.display()));
+    let (file, meta) = open_regular_file(path)?;
+    check_open_size(meta.len(), allow_large)?;
+    read_document_stream(file, open_limit(allow_large), allow_large).map_err(|error| {
+        if needs_large_open_permission(&error) || error == DOCUMENT_TOO_LARGE {
+            error
+        } else {
+            format!("{}: {error}", path.display())
+        }
+    })
+}
+
+/// Importers still need contiguous bytes. Read in bounded chunks and check growth before
+/// reserving space, so crossing the limit never triggers another buffer allocation.
+#[cfg(not(target_arch = "wasm32"))]
+fn read_document_stream(mut file: impl std::io::Read, limit: u64, allow_large: bool) -> Result<Vec<u8>, String> {
+    let mut out = Vec::new();
+    let mut chunk = [0; 64 << 10];
+    loop {
+        let wanted = (limit - out.len() as u64 + 1).min(chunk.len() as u64) as usize;
+        let n = match file.read(&mut chunk[..wanted]) {
+            Ok(0) => return Ok(out),
+            Ok(n) => n,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e.to_string()),
+        };
+        let total = out.len() + n;
+        if total as u64 > limit {
+            return Err(if allow_large { DOCUMENT_TOO_LARGE.into() } else { LARGE_DOCUMENT.into() });
+        }
+        if total > out.capacity() {
+            let capacity = total.max(out.capacity().saturating_mul(2)).min(limit as usize);
+            out.try_reserve_exact(capacity - out.len()).map_err(|e| e.to_string())?;
+        }
+        out.extend_from_slice(&chunk[..n]);
     }
-    if meta.len() > MAX_DOCUMENT {
-        return Err(format!("{}: file is larger than 2 GB", path.display()));
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod open_limits_tests {
+    use super::*;
+
+    #[test]
+    fn document_open_cap_requires_an_explicit_override() {
+        assert!(check_open_size(512 << 20, false).is_ok());
+        let error = check_open_size((512 << 20) + 1, false).unwrap_err();
+        assert!(needs_large_open_permission(&error));
+        assert!(check_open_size((512 << 20) + 1, true).is_ok());
+        let error = check_open_size((2 << 30) + 1, true).unwrap_err();
+        assert!(!needs_large_open_permission(&error));
     }
-    // Checked again on the opened file, which may not be the one just looked at.
-    match read_regular_file(path, MAX_DOCUMENT) {
-        Some(bytes) if bytes.len() as u64 <= MAX_DOCUMENT => Ok(bytes),
-        Some(_) => Err(format!("{}: file is larger than 2 GB", path.display())),
-        None => Err(format!("{}: could not be read as a file", path.display())),
+
+    #[test]
+    fn the_document_stream_reads_at_most_one_byte_past_its_limit() {
+        let mut input = std::io::Cursor::new([b'x'; 128]);
+        let error = read_document_stream(&mut input, 64, false).unwrap_err();
+        assert!(needs_large_open_permission(&error));
+        assert_eq!(input.position(), 65);
+        assert_eq!(read_document_stream(&[b'x'; 64][..], 64, false).unwrap().len(), 64);
     }
 }
 
@@ -781,8 +854,7 @@ fn read_bounded(file: std::fs::File, meta: &std::fs::Metadata, limit: u64) -> st
     Ok(out)
 }
 
-/// Largest file [`read_file`] reads whole — the same 2 GB ceiling [`open_path_with`] gives a
-/// document.
+/// Largest ancillary file [`read_file`] reads whole.
 pub const MAX_READ_FILE: u64 = 2 << 30;
 
 /// The bytes of the file at `path`, for commands that take a path (pictures, mail-merge data).
@@ -1175,7 +1247,7 @@ pub fn open_path_in(path: &std::path::Path, password: Option<&str>, _region: &la
 
 #[cfg(target_arch = "wasm32")]
 pub(crate) fn read_open_path(
-    path: &std::path::Path, password: Option<&str>, region: &lantern_word_geom::Region,
+    path: &std::path::Path, password: Option<&str>, region: &lantern_word_geom::Region, _allow_large: bool,
 ) -> Result<(Document, bool), String> {
     open_path_in(path, password, region)
 }

@@ -69,3 +69,7 @@
 	The save worker stopped.	The save worker stopped.
 	The document's save destination or settings changed while saving.	The document's save destination or settings changed while saving.
 	Laying out pages… {percent}%	Laying out pages… {percent}%
+	Open {name}?	Open {name}?
+	Large document	Large document
+	This file exceeds 512 MiB. Opening it can use a lot of memory.	This file exceeds 512 MiB. Opening it can use a lot of memory.
+	Open anyway	Open anyway
