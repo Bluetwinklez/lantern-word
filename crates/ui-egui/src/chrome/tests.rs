@@ -298,10 +298,8 @@ fn the_status_bar_totals_are_the_word_count_dialogs_numbers() {
     assert_eq!(counts.chars_no_spaces, stats["characters"].as_u64().unwrap_or_default() as usize, "characters without spaces");
     // "world." selected: its own count of the chosen unit over the document's total.
     a.run("select.text", json!({"text": "world."})).unwrap();
-    let line = |unit: StatusCount| {
-        let selected = crate::count_in_unit(&a.session.selected_text(), unit);
-        status_count_text(unit, counts.in_unit(unit), Some(selected))
-    };
+    let selected = a.cached_selection_counts();
+    let line = |unit: StatusCount| status_count_text(unit, counts.in_unit(unit), Some(selected.in_unit(unit)));
     assert_eq!(line(StatusCount::Words), "1 of 4 words");
     assert_eq!(line(StatusCount::Characters), "6 of 23 characters");
     assert_eq!(line(StatusCount::CharactersNoSpaces), "6 of 21 characters (no spaces)");
@@ -317,6 +315,50 @@ fn cached_status_count_words_matches_full_counts_across_edits() {
     assert_eq!(a.cached_status_count(StatusCount::Words), 4);
     assert_eq!(a.cached_status_count(StatusCount::Words), a.cached_status_counts().words);
     assert_eq!(a.cached_status_count(StatusCount::Characters), a.cached_status_counts().chars);
+}
+
+#[test]
+fn status_count_refreshes_after_the_last_edit() {
+    let mut a = new_app();
+    a.run("text.insert", json!({"text": "one"})).unwrap();
+    assert_eq!(a.refresh_status_count(0.0), None);
+    assert_eq!(a.displayed_status_count(StatusCount::Words), 1);
+
+    a.run("text.insert", json!({"text": " two"})).unwrap();
+    assert_eq!(a.refresh_status_count(10.0), Some(Duration::from_millis(250)));
+    a.run("text.insert", json!({"text": " three"})).unwrap();
+    assert_eq!(a.refresh_status_count(200.0), Some(Duration::from_millis(250)));
+    assert_eq!(a.refresh_status_count(300.0), Some(Duration::from_millis(150)));
+    assert_eq!(a.displayed_status_count(StatusCount::Words), 1);
+    let before = a.status_bar_slot_version();
+
+    assert_eq!(a.refresh_status_count(450.0), None);
+    assert_eq!(a.displayed_status_count(StatusCount::Words), 3);
+    assert!(before.is_some());
+    assert_ne!(a.status_bar_slot_version(), before, "the status slot must redraw when the timer fires");
+}
+
+#[test]
+fn selected_count_tracks_column_segments_with_the_same_selection_endpoints() {
+    let mut a = new_app();
+    a.run("text.insert", json!({"text": "one two"})).unwrap();
+    a.run("select.all", json!({})).unwrap();
+    let rev = a.session.rev();
+    let selection = a.session.sel.clone();
+    assert_eq!(a.cached_selection_counts().words, 2);
+
+    a.session.column = Some(lantern_word_engine::ColumnBlock {
+        sel: selection.clone(),
+        anchor_x: 0.0,
+        focus_x: 30.0,
+        segments: vec![(Pos::body(0, 0), Pos::body(0, 3))],
+        cells: None,
+    });
+    assert_eq!(a.session.rev(), rev);
+    assert_eq!(a.session.sel, selection);
+    assert_eq!(a.cached_selection_counts().words, 1);
+    a.session.column = None;
+    assert_eq!(a.cached_selection_counts().words, 2);
 }
 
 #[test]

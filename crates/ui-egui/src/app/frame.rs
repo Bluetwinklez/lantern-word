@@ -115,6 +115,11 @@ impl WordApp {
         }
         // The status bar replays on this count; the layout is cached, and the bar reads it anyway.
         self.chrome.page_total = if self.has_document() { self.session.display_layout().pages.len() } else { 0 };
+        if !self.ui.backstage
+            && let Some(wait) = self.refresh_status_count(monotonic_ms())
+        {
+            ui.ctx().request_repaint_after(wait);
+        }
         let window = self.windows.shown();
         let document = self.shown_document;
         let stale = |app: &WordApp| app.windows.shown() != window || (app.windows.document_tabs() && app.shown_document != document);

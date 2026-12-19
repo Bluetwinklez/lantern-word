@@ -4,12 +4,35 @@
 //! The framework draws the bars; this module keeps the rules the app owns: which commands the Quick Access
 //! Toolbar holds, when AutoSave can switch on and what the status bar says.
 
+use std::time::Duration;
+
+use lantern_word_doc::Pos;
+use lantern_word_engine::Selection;
+
 use crate::{StatusCount, StatusCounts, WordApp};
 
 pub(crate) mod screen_bar;
 pub(crate) mod search;
 pub(crate) mod status_bar;
 pub(crate) mod title_bar;
+
+const STATUS_COUNT_DELAY_MS: f64 = 250.0;
+
+struct DisplayedCount {
+    document: u64,
+    key: u64,
+    unit: StatusCount,
+    total: usize,
+    pending: Option<(u64, f64)>,
+}
+
+struct SelectionCount {
+    document: u64,
+    revision: u64,
+    selection: Selection,
+    segments: Option<Vec<(Pos, Pos)>>,
+    counts: StatusCounts,
+}
 
 /// The open state of every popup the title bar and status bar own, and how their controls fit the window. Kept on
 /// the window state so a popup stays open across passes.
@@ -31,6 +54,8 @@ pub(crate) struct ChromeOpen {
     /// Cached word count `(document_id, count_key, words)` for [`StatusCount::Words`] so typing
     /// avoids full-document text extraction and character scans.
     pub(crate) status_words: Option<(u64, u64, usize)>,
+    displayed_count: Option<DisplayedCount>,
+    selection_count: Option<SelectionCount>,
     /// Cached ribbon output for `keytips::show` when the ribbon slot replays via `MemoView`.
     pub(crate) last_ribbon: Option<lantern::menu::RibbonOutput<String>>,
     /// True while a ribbon context menu is held open so `ribbon_slot_version` advances each frame
@@ -265,10 +290,14 @@ impl WordApp {
         lantern_word_engine::cmd::font::warns(font, &shown).then_some(shown)
     }
 
+    fn status_count_key(&self) -> u64 {
+        self.session.rev().wrapping_mul(2) | u64::from(self.session.prefs.count_notes)
+    }
+
     /// The count in `unit` for the status bar, computing only word count when `unit` is
     /// [`StatusCount::Words`] and the full [`StatusCounts`] has not already been cached.
     pub fn cached_status_count(&mut self, unit: StatusCount) -> usize {
-        let key = self.session.rev().wrapping_mul(2) | u64::from(self.session.prefs.count_notes);
+        let key = self.status_count_key();
         if self.status_counts.0 == key {
             return self.status_counts.1.in_unit(unit);
         }
@@ -287,12 +316,80 @@ impl WordApp {
         self.cached_status_counts().in_unit(unit)
     }
 
+    /// Refreshes the status bar's total before its slot is versioned. Each new edit moves the
+    /// deadline. A new document, unit, or change to counting notes is shown immediately.
+    pub(crate) fn refresh_status_count(&mut self, now_ms: f64) -> Option<Duration> {
+        if !self.has_document() {
+            return None;
+        }
+        let (document, key, unit) = (self.session.document_id(), self.status_count_key(), self.ui.status_count);
+        if let Some(displayed) = &mut self.chrome.displayed_count
+            && displayed.document == document
+            && displayed.unit == unit
+            && (displayed.key & 1) == (key & 1)
+        {
+            if displayed.key == key {
+                displayed.pending = None;
+                return None;
+            }
+            let pending = displayed.pending.get_or_insert((key, now_ms));
+            if pending.0 != key {
+                *pending = (key, now_ms);
+            }
+            let remaining = STATUS_COUNT_DELAY_MS - (now_ms - pending.1);
+            if remaining > 0.0 {
+                return Some(Duration::from_secs_f64(remaining / 1000.0));
+            }
+        }
+        let total = self.cached_status_count(unit);
+        self.chrome.displayed_count = Some(DisplayedCount { document, key, unit, total, pending: None });
+        None
+    }
+
+    fn displayed_status_count(&mut self, unit: StatusCount) -> usize {
+        if let Some(displayed) = &self.chrome.displayed_count
+            && displayed.document == self.session.document_id()
+            && displayed.unit == unit
+        {
+            return displayed.total;
+        }
+        self.cached_status_count(unit)
+    }
+
+    fn cached_selection_counts(&mut self) -> StatusCounts {
+        let session = &self.session;
+        let (document, revision) = (session.document_id(), session.rev());
+        let segments = session.column_segments();
+        if let Some(cached) = &self.chrome.selection_count
+            && cached.document == document
+            && cached.revision == revision
+            && cached.selection == session.sel
+            && cached.segments.as_deref() == segments
+        {
+            return cached.counts;
+        }
+        let text = session.selected_text();
+        let counts = StatusCounts {
+            words: lantern_word_doc::count_words(&text),
+            chars: lantern_word_doc::count_chars(&text),
+            chars_no_spaces: lantern_word_doc::count_chars_no_spaces(&text),
+        };
+        self.chrome.selection_count = Some(SelectionCount {
+            document,
+            revision,
+            selection: session.sel.clone(),
+            segments: segments.map(|segments| segments.to_vec()),
+            counts,
+        });
+        counts
+    }
+
     /// The document's counts, recomputed only when the document (or the count option) changes:
     /// words as the status bar and the Word Count dialog count them, and characters with and
     /// without spaces as the dialog does (#2797).
     pub fn cached_status_counts(&mut self) -> StatusCounts {
         // The count option changes the counts without a document change.
-        let key = self.session.rev().wrapping_mul(2) | u64::from(self.session.prefs.count_notes);
+        let key = self.status_count_key();
         if self.status_counts.0 != key {
             let text = self.session.counted_text();
             let words = self.session.word_count();
@@ -555,6 +652,8 @@ impl WordApp {
         self.session.sel.focus.hash(&mut h);
         self.canvas.viewed_page.hash(&mut h);
         self.session.page_hint.hash(&mut h);
+        self.session.column_segments().hash(&mut h);
+        self.chrome.displayed_count.as_ref().map(|count| count.total).hash(&mut h);
         self.status_counts.0.hash(&mut h);
         std::mem::discriminant(&self.ui.status_count).hash(&mut h);
         self.ui.language.hash(&mut h);

@@ -3457,12 +3457,7 @@ fn the_caret_blinks_only_while_the_window_is_active() {
     assert!(next_frame(&h) <= blink, "active again, the caret blinks again");
 }
 
-/// #8451: when the caret does not animate (software drawing under System, or the caret animation
-/// option off), a blink change schedules only the 530 ms blink timer, never 16 ms fade frames.
-#[test]
-fn non_animating_caret_does_not_request_fade_frames_on_blink() {
-    use std::time::Duration;
-
+fn focused_caret_harness() -> H {
     let mut a = WordApp::new(lantern_word_engine::Session::new(lantern_word_doc::Document::new()), Default::default());
     a.run("text.insert", json!({"text": "Some text"})).unwrap();
     let mut h = crate::test_harness::builder().with_size(egui::vec2(1440.0, 900.0)).build_ui_state(
@@ -3482,42 +3477,55 @@ fn non_animating_caret_does_not_request_fade_frames_on_blink() {
         h.app_frame();
     }
     assert!(h.state().canvas.focused(&ctx), "the page has the keyboard focus");
+    h
+}
 
+fn repaint_delay_after_blink_boundary(h: &mut H) -> std::time::Duration {
+    use std::time::Duration;
+
+    let next_frame = |h: &H| h.output().viewport_output.get(&egui::ViewportId::ROOT).map_or(Duration::MAX, |viewport| viewport.repaint_delay);
+    for _ in 0..8 {
+        h.app_frame();
+        if next_frame(h) > Duration::ZERO {
+            break;
+        }
+    }
+    // Sample just after the caret switches off, when it previously requested a fade frame.
+    h.state_mut().canvas.glide.restart(lantern::platform::clock::monotonic_ms() - 535.0);
+    h.app_frame();
+    next_frame(h)
+}
+
+#[test]
+fn idle_focused_frame_requests_repaint_at_blink_period_only() {
+    use std::time::Duration;
+
+    let mut h = focused_caret_harness();
+    for software in [false, true] {
+        h.state_mut().set_software_drawing(software);
+        h.state_mut().ui.animations = crate::theme::Animations::On;
+        assert!(h.state().ui.caret_animation);
+        let delay = repaint_delay_after_blink_boundary(&mut h);
+        assert!((Duration::from_millis(400)..=Duration::from_millis(530)).contains(&delay), "expected only the blink timer: {delay:?}");
+    }
+}
+
+/// #8451: software drawing under System and disabling caret animation both use the blink timer.
+#[test]
+fn non_animating_caret_does_not_request_fade_frames_on_blink() {
+    use std::time::Duration;
+
+    let mut h = focused_caret_harness();
     let blink = Duration::from_millis(530);
     let fade_frame = Duration::from_millis(16);
-    let next_frame = |h: &H| h.output().viewport_output.get(&egui::ViewportId::ROOT).map_or(Duration::MAX, |viewport| viewport.repaint_delay);
-    let settle = |h: &mut H| {
-        for _ in 0..8 {
-            h.app_frame();
-            if next_frame(h) > Duration::ZERO {
-                break;
-            }
-        }
-    };
-    let delay_during_blink_fade = |h: &mut H| {
-        h.state_mut().canvas.glide.restart(lantern::platform::clock::monotonic_ms() - 535.0);
-        h.app_frame();
-        next_frame(h)
-    };
-
-    settle(&mut h);
-    let delay = delay_during_blink_fade(&mut h);
-    assert!(delay <= fade_frame, "with animations on, a blink fade asks for 16 ms frames: {delay:?}");
-
     h.state_mut().set_software_drawing(true);
-    settle(&mut h);
-    let delay = delay_during_blink_fade(&mut h);
+    let delay = repaint_delay_after_blink_boundary(&mut h);
     assert!(delay > fade_frame && delay <= blink, "software drawing under System skips 16 ms fade frames and waits for the 530 ms blink: {delay:?}");
 
-    h.state_mut().ui.animations = crate::theme::Animations::On;
-    settle(&mut h);
-    let delay = delay_during_blink_fade(&mut h);
-    assert!(delay <= fade_frame, "explicit Animations::On still fades in software: {delay:?}");
-
     h.state_mut().set_software_drawing(false);
+    h.state_mut().ui.animations = crate::theme::Animations::On;
     h.state_mut().ui.caret_animation = false;
-    settle(&mut h);
-    let delay = delay_during_blink_fade(&mut h);
+    let delay = repaint_delay_after_blink_boundary(&mut h);
     assert!(delay > fade_frame && delay <= blink, "caret_animation off skips 16 ms fade frames and waits for the 530 ms blink: {delay:?}");
 }
 
