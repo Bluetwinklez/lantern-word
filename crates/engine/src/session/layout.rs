@@ -96,12 +96,6 @@ impl OutputSnapshot {
 }
 
 impl Session {
-    /// The current layout (recomputed when the document or view changed).
-    pub fn layout(&mut self) -> Arc<DocLayout> {
-        let typing = self.typing_word();
-        self.layout_with(typing)
-    }
-
     /// [`Session::layout`] as Print Layout lays the document out, whatever view is showing: where
     /// page numbers stored in the document come from (#9871), since Web Layout, Draft and Outline
     /// have one continuous page. The view's own layout stays cached beside it.
@@ -116,7 +110,8 @@ impl Session {
     /// Most recently computed layout for the current document revision, if any.
     pub(crate) fn cached_layout(&self) -> Option<&DocLayout> {
         let fonts = lantern_word_fonts::FontDb::global_background_generation();
-        self.layout.iter().flatten().find(|e| e.0.0 == self.rev && e.0.2 == fonts).map(|e| &*e.5)
+        let rev = (self.rev, LayoutOptions::hyphenation_generation(&self.doc), fonts);
+        self.layout.iter().flatten().find(|e| e.0 == rev).map(|e| &*e.5)
     }
 
     fn revision_layout_options(&self) -> LayoutOptions {
@@ -145,7 +140,7 @@ impl Session {
         let height = if self.view.read_mode { self.view.read_height } else { 0.0 };
         LayoutOptions { view: mode, web_width: width, read_height: height, ..LayoutOptions::default() }
     }
-    fn layout_key_and_opts(&self, typing: Option<lantern_word_layout::TypingWord>) -> (LayoutKey, LayoutOptions) {
+    fn layout_key_and_opts(&self) -> (LayoutKey, LayoutOptions) {
         let LayoutOptions { view: mode, web_width: width, read_height: height, .. } = self.view_layout_options();
         let spacing = if self.view.read_mode { self.view.read_line_spacing.map(f32::to_bits) } else { None };
         // Deletions in balloons depend on the view (the Comments pane, Read Mode, side by side), so
@@ -154,11 +149,9 @@ impl Session {
         let deleted = (revisions.hide_deleted, revisions.hide_marked, revisions.deletions_in_balloons);
         let outline = (mode == ViewMode::Outline).then(|| self.view.outline.view());
         let shown = (self.view.marks || self.prefs.marks.hidden, self.view.field_codes);
-        // A dictionary or Language pack installed, removed or edited (in this document's window or
-        // any other) proofs it again, open or parked.
-        let rev = (self.rev, lantern_word_proof::dictionary_generation(), lantern_word_fonts::FontDb::global_background_generation());
-        let key: LayoutKey =
-            (rev, width, height, mode, spacing, self.view.proofing, outline.clone(), deleted, self.view.numeral, typing, shown);
+        // Language packs can also change line breaks in documents with automatic hyphenation.
+        let rev = (self.rev, LayoutOptions::hyphenation_generation(&self.doc), lantern_word_fonts::FontDb::global_background_generation());
+        let key: LayoutKey = (rev, width, height, mode, spacing, outline.clone(), deleted, self.view.numeral, shown);
         let (fn_name, fn_path) = self.resolved_filenames();
         let (filename, filepath): (Option<Arc<str>>, Option<Arc<str>>) = (Some(Arc::from(fn_name.as_str())), Some(Arc::from(fn_path.as_str())));
         let opts = LayoutOptions {
@@ -167,13 +160,10 @@ impl Session {
             read_height: height,
             read_line_spacing: spacing.map(f32::from_bits),
             show_hidden: shown.0,
-            proofing: self.view.proofing,
             numeral: self.view.numeral.resolve(SYSTEM_LOCALE.get().map(String::as_str)),
             comment_balloons: false,
             field_codes: shown.1,
             outline,
-            proof: lantern_word_layout::ProofOptions { grammar: self.prefs.mark_grammar, spelling: self.prefs.spelling() },
-            typing_word: typing,
             filename,
             filepath,
             // The editor shows a body page reference as stored until fields are updated.
@@ -185,18 +175,16 @@ impl Session {
     }
 
     fn key_matches(e: &Option<LayoutEntry>, key: &LayoutKey) -> bool {
-        e.as_ref().is_some_and(|(r, w, h, m, sp, _, pf, o, hd, n, t, sh)| {
+        e.as_ref().is_some_and(|(r, w, h, m, sp, _, o, hd, n, sh)| {
             *r == key.0
                 && (*w == key.1 || key.3 == ViewMode::Print)
                 && *h == key.2
                 && *m == key.3
                 && *sp == key.4
-                && *pf == key.5
-                && *o == key.6
-                && *hd == key.7
-                && *n == key.8
-                && *t == key.9
-                && *sh == key.10
+                && *o == key.5
+                && *hd == key.6
+                && *n == key.7
+                && *sh == key.8
         })
     }
 
@@ -210,14 +198,11 @@ impl Session {
             && p.key.6 == key.6
             && p.key.7 == key.7
             && p.key.8 == key.8
-            && p.key.9 == key.9
-            && p.key.10 == key.10
     }
 
     fn store_layout(&mut self, key: LayoutKey, l: Arc<DocLayout>) {
         if Self::key_matches(&self.layout[0], &key) {
-            self.layout[0] =
-                Some((key.0, key.1, key.2, key.3, key.4, l, key.5, key.6, key.7, key.8, key.9, key.10));
+            self.layout[0] = Some((key.0, key.1, key.2, key.3, key.4, l, key.5, key.6, key.7, key.8));
             return;
         }
         let [newest, _] = std::mem::take(&mut self.layout);
@@ -225,15 +210,13 @@ impl Session {
         // Web/Draft toggling); a superseded revision can never hit `fits()` again and would keep an
         // obsolete DocLayout live in memory.
         let prev = newest.filter(|e| e.0 == key.0);
-        self.layout =
-            [Some((key.0, key.1, key.2, key.3, key.4, l, key.5, key.6, key.7, key.8, key.9, key.10)), prev];
+        self.layout = [Some((key.0, key.1, key.2, key.3, key.4, l, key.5, key.6, key.7, key.8)), prev];
     }
 
     /// The current layout for display: returns a matching partial progressive layout if one is
     /// still slicing, otherwise starts a slice for the visible pages.
     pub fn display_layout(&mut self) -> Arc<DocLayout> {
-        let typing = self.typing_word();
-        let (key, _) = self.layout_key_and_opts(typing);
+        let (key, _) = self.layout_key_and_opts();
         if Self::key_matches(&self.layout[0], &key)
             && let Some(e) = &self.layout[0]
         {
@@ -246,8 +229,7 @@ impl Session {
     /// Start or advance progressive layout for up to `budget_ms` milliseconds (and at least
     /// `min_pages` pages on the first slice).
     pub fn layout_slice(&mut self, min_pages: usize, budget_ms: f64) -> (Arc<DocLayout>, Option<lantern_word_layout::LayoutProgress>) {
-        let typing = self.typing_word();
-        let (key, opts) = self.layout_key_and_opts(typing);
+        let (key, opts) = self.layout_key_and_opts();
         if self.progressive.as_ref().is_none_or(|p| !Self::prog_matches(p, &key)) {
             if !Self::key_matches(&self.layout[0], &key) && Self::key_matches(&self.layout[1], &key) {
                 self.layout.swap(0, 1);
@@ -288,9 +270,9 @@ impl Session {
         self.progressive.as_ref().filter(|p| p.key.0 .0 == self.rev).map(|p| p.progress)
     }
 
-    /// [`Session::layout`] with `typing` as the word being typed.
-    fn layout_with(&mut self, typing: Option<lantern_word_layout::TypingWord>) -> Arc<DocLayout> {
-        let (key, opts) = self.layout_key_and_opts(typing);
+    /// The current complete layout, recomputed when the document or geometry changed.
+    pub fn layout(&mut self) -> Arc<DocLayout> {
+        let (key, opts) = self.layout_key_and_opts();
         if self.progressive.as_ref().is_some_and(|p| Self::prog_matches(p, &key))
             && let Some(prog) = self.progressive.take()
         {
@@ -313,13 +295,18 @@ impl Session {
         l
     }
 
-    /// The recorded word while the caret and the word are as typing left them; else drops it.
-    fn typing_word(&mut self) -> Option<lantern_word_layout::TypingWord> {
+    /// The recorded word to leave unmarked while the caret is still typing it. Resolve its
+    /// paragraph revision again for a command preview, which may split the paragraph.
+    pub fn proofing_word(&mut self, preview: Option<&Document>) -> Option<lantern_word_layout::TypingWord> {
         let t = self.typing.as_ref()?;
         let p = if self.sel.is_collapsed() && self.sel.focus == t.at { self.doc.para_at(&t.at) } else { None };
         match p {
             Some(p) if typed_range(&p.text, t.at.off) == Some((t.start, t.end)) => {
-                Some(lantern_word_layout::TypingWord { rev: p.rev, start: t.start, end: t.end })
+                let p = match preview {
+                    Some(doc) => doc.para_at(&t.at)?,
+                    None => p,
+                };
+                (t.end <= p.len()).then_some(lantern_word_layout::TypingWord { rev: p.rev, start: t.start, end: t.end })
             }
             _ => {
                 self.typing = None;
@@ -357,10 +344,6 @@ impl Session {
     /// which is where the caret would be. The document, the selection, the undo history and Repeat
     /// are untouched. `None` when the command fails or isn't allowed here.
     pub fn preview_layout(&mut self, id: &str, params: &Value) -> Option<(Document, Selection, Arc<DocLayout>)> {
-        // The word being typed keeps going without a squiggle on the preview: the command moves
-        // the copy's caret off it and may split its paragraph, so it is found again by its place.
-        let typing = self.typing_word();
-        let at = self.sel.focus.clone();
         let mut copy = Session::with_registry(self.doc.clone(), self.registry.clone());
         copy.sel = self.sel.clone();
         copy.column = self.column.clone();
@@ -378,13 +361,7 @@ impl Session {
         // The copy shares the paragraph layouts, so only what the command changed is laid out.
         let saved_inc = self.cache.take_incremental();
         std::mem::swap(&mut copy.cache, &mut self.cache);
-        let layout = copy.run(id, params).is_ok().then(|| {
-            let typing = typing.and_then(|t| {
-                let p = copy.doc.para_at(&at)?;
-                (t.end <= p.len()).then_some(lantern_word_layout::TypingWord { rev: p.rev, ..t })
-            });
-            copy.layout_with(typing)
-        });
+        let layout = copy.run(id, params).is_ok().then(|| copy.layout());
         std::mem::swap(&mut copy.cache, &mut self.cache);
         self.cache.restore_incremental(saved_inc);
         layout.map(|l| (copy.doc, copy.sel, l))
@@ -623,8 +600,7 @@ mod tests {
         session.run("text.insert", &serde_json::json!({"text": "edited "})).expect("insert");
 
         let after = session.layout();
-        let typing = session.typing_word();
-        let (_, opts) = session.layout_key_and_opts(typing);
+        let (_, opts) = session.layout_key_and_opts();
         let cold = lantern_word_layout::layout(&session.doc, &mut LayoutCache::new(), &opts);
         assert_eq!(after.pages.len(), cold.pages.len());
         assert_eq!(after.index, cold.index);

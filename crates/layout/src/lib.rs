@@ -271,6 +271,11 @@ impl Default for ProofOptions {
 }
 
 impl LayoutOptions {
+    /// Language-pack generation for documents whose line breaks use hyphenation patterns.
+    pub fn hyphenation_generation(doc: &Document) -> u64 {
+        if doc.settings.auto_hyphenation { lantern_word_proof::dictionary_generation() } else { 0 }
+    }
+
     /// Which tracked deletions in `story` take no space and draw nothing.
     pub fn hides_deleted(&self, story: StoryRef) -> HideDeleted {
         if self.hide_deleted || (self.deletions_in_balloons && story == StoryRef::Body) { HideDeleted::ALL } else { self.hide_marked }

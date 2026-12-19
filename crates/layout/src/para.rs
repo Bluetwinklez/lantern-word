@@ -46,7 +46,7 @@ pub use model::{CellText, ClKind, Cluster, Enclosed, Glyph, Label, LabelRun, Lin
 pub use paragraph::layout_para;
 #[cfg(test)]
 pub(crate) use paragraph::word_widths;
-pub use proof::{ProofRun, is_list_item, paragraph_issues, proof_runs, proof_text};
+pub use proof::{ProofMarks, ProofRun, is_list_item, paragraph_issues, proof_runs, proof_text};
 
 /// The East Asian family requested by layout for this run, before installed-font substitution.
 /// A theme slot takes precedence over the inherited name and can have no resolved face.
@@ -79,6 +79,8 @@ pub struct ParaLayout {
     pub notes: Vec<(usize, u32)>,
     /// Proofing issues: (byte start, byte end, grammar?).
     pub issues: Vec<(usize, usize, bool)>,
+    /// Resolved proofing spans, including inherited table and style formatting.
+    proof_runs: Vec<ProofRun>,
     /// Drop cap: (clusters at the start that form it, lines it drops, the indent of those lines:
     /// the letter's width and its distance from the text, or 0 in the margin).
     pub drop_cap: Option<(usize, u8, f32)>,

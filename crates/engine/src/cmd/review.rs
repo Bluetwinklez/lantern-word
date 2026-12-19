@@ -105,7 +105,6 @@ pub fn specs() -> Vec<CommandSpec> {
             }
             lantern_word_proof::add_word(w.trim());
             s.persist_user_dictionary(&[]);
-            s.relayout();
             Ok(json!({"added": w}))
         })
         .params(r#"{"word"?: string}"#)
@@ -121,7 +120,6 @@ pub fn specs() -> Vec<CommandSpec> {
             if !w.trim().is_empty() {
                 lantern_word_proof::ignore_word(w.trim());
             }
-            s.relayout();
             Ok(json!({"ignored": w}))
         })
         .pure(),

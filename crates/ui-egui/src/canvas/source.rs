@@ -14,6 +14,7 @@ use lantern_word_doc::{Document, Pos};
 use lantern_word_layout::DocLayout;
 
 use super::WordApp;
+use super::proofing::{CheckedPages, Scope};
 use super::pages::{PageKeys, lcd_for, page_render_options, page_shows, picture_pixels, raster_scale, view_key};
 
 /// A page dimension (points) safe to lay out: finite, at least 1 pt, at most `cap`.
@@ -28,6 +29,9 @@ pub(super) struct WordPages {
     layout: Arc<DocLayout>,
     keys: RefCell<PageKeys>,
     view: u64,
+    proofing: Option<Scope>,
+    checked: CheckedPages,
+    reading_requests: RefCell<Vec<usize>>,
     options: lantern_word_render::RenderOptions,
     /// The page a drag took an object off, and the object: rendered without it.
     hidden: Option<(usize, Pos)>,
@@ -96,7 +100,36 @@ impl WordPages {
             }
         };
         let keys = RefCell::new(std::mem::take(&mut app.canvas.page_keys));
-        WordPages { doc, layout: layout.clone(), keys, view, options, hidden, view_scale, placed, smoothing, screen_text, caret_page }
+        let proofing = Scope::new(app, layout);
+        let checked = app.canvas.proofing.poll(proofing.as_ref());
+        WordPages {
+            doc,
+            layout: layout.clone(),
+            keys,
+            view,
+            proofing,
+            checked,
+            reading_requests: RefCell::new(Vec::new()),
+            options,
+            hidden,
+            view_scale,
+            placed,
+            smoothing,
+            screen_text,
+            caret_page,
+        }
+    }
+
+    pub(super) fn schedule_proofing(&self, app: &mut WordApp, ctx: &egui::Context, visible: &[usize]) {
+        if let Some(scope) = self.proofing.clone() {
+            app.canvas.proofing.schedule(&app.host, ctx, scope, self.doc(), self.layout.clone(), visible);
+        }
+    }
+
+    pub(super) fn schedule_reading_proofing(&self, app: &mut WordApp, ctx: &egui::Context, first: usize) {
+        let mut pages = self.reading_requests.borrow_mut();
+        pages.insert(0, first);
+        self.schedule_proofing(app, ctx, &pages);
     }
 
     /// The pass's document snapshot, shared with the accessibility describer so the pass holds one copy.
@@ -159,6 +192,7 @@ impl WordPages {
     pub(super) fn plan(&self, index: usize, request: &ThumbRequest) -> Option<RasterPlan> {
         let (whole, area, scale, own, pixels) = self.geometry(index, request)?;
         let mut options = self.options.clone();
+        options.display.proof_marks = self.checked.get(&index).and_then(Option::as_ref).map(|(_, marks)| marks.clone());
         options.display.hide_object = self.hidden.as_ref().filter(|(hidden, _)| *hidden == index).map(|(_, pos)| pos.clone());
         // Subpixel text only on a picture that is the screen's own: scaled, each colour's edge would miss its stripe.
         options.lcd = lcd_for(self.smoothing, self.screen_text.subpixel, self.screen_text.stripes, request.pixels_per_point).filter(|_| own);
@@ -170,6 +204,13 @@ impl ThumbSource<usize> for WordPages {
     fn revision(&self, page: &usize, request: &ThumbRequest) -> Revision {
         let mut h = DefaultHasher::new();
         page_shows(&mut self.keys.borrow_mut(), &self.layout, *page, self.view).hash(&mut h);
+        self.checked.get(page).and_then(Option::as_ref).map(|(hash, _)| hash).hash(&mut h);
+        if self.view_scale.is_none() && self.proofing.is_some() {
+            let mut requested = self.reading_requests.borrow_mut();
+            if !requested.contains(page) {
+                requested.push(*page);
+            }
+        }
         // A picture made for another place's pixel size is not this place's.
         self.geometry(*page, request).and_then(|(.., pixels)| pixels).hash(&mut h);
         Revision::new(h.finish())

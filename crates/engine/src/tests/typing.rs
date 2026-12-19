@@ -3853,19 +3853,23 @@ fn change_case_follows_turkic_case_mapping() {
 
 /// The words body paragraph `i` has a spelling squiggle under, in order.
 fn squiggles(s: &mut Session, i: usize) -> Vec<String> {
+    use lantern_word_layout::{ProofOptions, para::ProofMarks};
+
     let path = lantern_word_doc::Path::top(i);
-    let text = s.doc.para(StoryRef::Body, &path).map(|p| p.text.clone()).unwrap_or_default();
+    let typing = s.proofing_word(None);
     let l = s.layout();
+    let opts = ProofOptions { grammar: s.prefs.mark_grammar, spelling: s.prefs.spelling() };
+    let Some(text) = s.doc.para(StoryRef::Body, &path).map(|p| &p.text) else { return Vec::new() };
     l.pages
         .iter()
-        .flat_map(|pg| pg.items.iter())
-        .filter_map(|it| match it {
-            lantern_word_layout::Placed::Lines { para, path: p, l0: 0, .. } if *p == path => {
-                Some(para.issues.iter().filter(|i| !i.2).filter_map(|i| text.get(i.0..i.1).map(str::to_string)).collect::<Vec<_>>())
-            }
-            _ => None,
+        .filter(|pg| pg.items.iter().any(|it| {
+            matches!(it, lantern_word_layout::Placed::Lines { story: StoryRef::Body, path: p, l0: 0, .. } if *p == path)
+        }))
+        .flat_map(|pg| {
+            let marks = ProofMarks::check_page(&s.doc, pg, opts, typing);
+            marks.issues(StoryRef::Body, &path).iter().filter(|i| !i.2)
+                .filter_map(|i| text.get(i.0..i.1).map(str::to_string)).collect::<Vec<_>>()
         })
-        .flatten()
         .collect()
 }
 

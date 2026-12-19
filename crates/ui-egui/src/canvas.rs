@@ -46,6 +46,7 @@ mod input;
 mod links;
 mod navigation;
 mod pages;
+mod proofing;
 mod reading;
 mod reading_metrics;
 mod revision_tip;
@@ -100,6 +101,7 @@ impl Default for ShownPages {
 }
 
 pub struct CanvasState {
+    proofing: proofing::Proofing,
     /// The page view's state: zoom, fit, offset and current page. The session's view settings are copied in at the
     /// start of each pass and the zoom the framework changed is written back after it.
     pub(crate) view: PageViewState,
@@ -323,6 +325,7 @@ impl CanvasState {
             scroll_to_caret: !seen,
             comments: old.comments,
             comment_draft_id: old.comment_draft_id,
+            proofing: old.proofing,
             ime_reset,
             ..CanvasState::default()
         };
@@ -442,6 +445,7 @@ impl Default for CanvasState {
             focus_pending: true,
             focus_after_pass: None,
             settled_pages: Vec::new(),
+            proofing: Default::default(),
             resident_pictures: 0,
             glide: crate::caret_glide::CaretGlide::default(),
             comments: Default::default(),
@@ -806,6 +810,7 @@ fn show_reading(app: &mut WordApp, ui: &mut Ui, layout: &Arc<DocLayout>, full: R
             ReadingNav::new(&mut state, layout.pages.len()).position(true).action(tl!("Edit Document")).show(ui)
         })
         .inner;
+    source.schedule_reading_proofing(app, ui.ctx(), state.column);
     app.canvas.page_keys = source.into_keys();
     app.canvas.reading = state;
     app.canvas.shown = ShownPages { rect: columns, pages: Vec::new(), laid: Vec::new(), view: columns, canvas: Some(out.response.id) };
@@ -977,6 +982,9 @@ fn show_pages(app: &mut WordApp, ui: &mut Ui, layout: &Arc<DocLayout>, full: Rec
             }
         });
     let caret = caret_after.or(caret);
+    let view_rect = body_view.map_or(body_rect, |v| v.rect);
+    let visible: Vec<_> = out.pages.iter().filter(|p| p.rect.intersects(view_rect)).map(|p| p.page).collect();
+    source.schedule_proofing(app, ui.ctx(), &visible);
     app.canvas.page_keys = source.into_keys();
     let side = out.spacing.side as f32;
     if side.is_finite() {
@@ -1068,13 +1076,11 @@ fn show_pages(app: &mut WordApp, ui: &mut Ui, layout: &Arc<DocLayout>, full: Rec
     });
     // The layout's y at the top edge of the area the pages show in (inside the rulers), from where a placed page lands:
     // the view's offset is not that edge, and a page whose last points lie above it is out of view.
-    let view_area = body_view.map_or(body_rect, |v| v.rect);
     let top =
-        out.pages.first().and_then(|p| Some(out.layout.rects.get(p.page)?.y0 - f64::from(p.rect.min.y - view_area.min.y))).unwrap_or(state.offset.1);
-    app.canvas.viewed_page = Some(viewed_page(caret_span, top, &out.layout, f64::from(view_area.height())));
+        out.pages.first().and_then(|p| Some(out.layout.rects.get(p.page)?.y0 - f64::from(p.rect.min.y - view_rect.min.y))).unwrap_or(state.offset.1);
+    app.canvas.viewed_page = Some(viewed_page(caret_span, top, &out.layout, f64::from(view_rect.height())));
     // A window's page has the keyboard from its first pass (production's `want_focus` started on), so typing lands
     // without a click; a modal dialog keeps the keyboard until it closes.
-    let view_rect = body_view.map_or(body_rect, |v| v.rect);
     // The same places two passes running: the view is at rest, and these are the places pictures are made for.
     let placed = |pages: &[PlacedPage]| pages.iter().map(|p| (p.page, p.rect)).collect::<Vec<_>>();
     let now = placed(&out.pages);

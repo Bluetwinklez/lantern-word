@@ -63,6 +63,7 @@ pub(super) fn lines(input: LineRender<'_, '_, '_>, out: &mut Vec<Draw>) {
     let (l0, l1) = (range.start, range.end);
     let Some(first) = pl.lines.get(l0) else { return };
     let para = doc.para(story, path);
+    let issues = opts.proof_marks.as_ref().map_or(pl.issues.as_slice(), |marks| marks.issues(story, path));
     // Inside a text box whose shape style gives its text a colour, that is what automatic means.
     let auto = match story {
         StoryRef::Part(id) => doc.parts.get(&id).and_then(|p| p.body.auto_color),
@@ -78,7 +79,7 @@ pub(super) fn lines(input: LineRender<'_, '_, '_>, out: &mut Vec<Draw>) {
         character_backgrounds(&ctx, out);
         draw_label_and_hyphen(&ctx, out);
         draw_glyph_runs(&ctx, out);
-        proofing_marks(&ctx, out);
+        proofing_marks(&ctx, issues, out);
         tab_leaders(&ctx, out);
         inline_objects(&ctx, out);
         enclosures(&ctx, out);
@@ -753,10 +754,10 @@ fn inline_objects(ctx: &LineContext<'_, '_, '_>, out: &mut Vec<Draw>) {
     }
 }
 
-fn proofing_marks(ctx: &LineContext<'_, '_, '_>, out: &mut Vec<Draw>) {
+fn proofing_marks(ctx: &LineContext<'_, '_, '_>, issues: &[(usize, usize, bool)], out: &mut Vec<Draw>) {
     // Spaces hanging past the right margin are marked only up to where the caret stops (#6434).
     let limit = ctx.pl.caret_limit(ctx.li);
-    for (start, end, grammar) in &ctx.pl.issues {
+    for (start, end, grammar) in issues {
         if *end <= ctx.line.start || *start >= ctx.line.stop {
             continue;
         }

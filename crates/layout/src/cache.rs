@@ -181,8 +181,12 @@ pub(crate) fn env_hash(doc: &Document, cache: &mut LayoutCache, opts: &LayoutOpt
     opts.proofing.hash(&mut h);
     opts.numeral.hash(&mut h);
     opts.field_codes.hash(&mut h);
-    opts.proof.hash(&mut h);
-    lantern_word_proof::dictionary_generation().hash(&mut h);
+    if opts.proofing {
+        opts.proof.hash(&mut h);
+        lantern_word_proof::dictionary_generation().hash(&mut h);
+    } else {
+        crate::LayoutOptions::hyphenation_generation(doc).hash(&mut h);
+    }
     lantern_word_fonts::FontDb::global_background_generation().hash(&mut h);
     hyphenation_key(doc).hash(&mut h);
     outline.hash(&mut h);

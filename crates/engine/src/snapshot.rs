@@ -61,9 +61,9 @@ impl EditSnapshot {
 /// block.
 pub(super) type RunSnapshot = (Document, Selection, Vec<Arc<Undo>>, Vec<Arc<Undo>>, bool, u64, Option<ColumnBlock>);
 
-/// A layout made and what it was made for: ((revision, dictionary generation, font generation), width, read height, view, read line
-/// spacing, layout, proofing, outline, (deletions left out, deletions marked Hidden, body
-/// deletions in balloons), numeral display, the word being typed, (hidden text shown, field
+/// A layout made and what it was made for: ((revision, hyphenation generation, font generation), width, read height, view, read line
+/// spacing, layout, outline, (deletions left out, deletions marked Hidden, body
+/// deletions in balloons), numeral display, (hidden text shown, field
 /// codes shown)).
 pub(super) type LayoutEntry = (
     (u64, u64, u64),
@@ -72,11 +72,9 @@ pub(super) type LayoutEntry = (
     ViewMode,
     Option<u32>,
     Arc<DocLayout>,
-    bool,
     Option<lantern_word_layout::outline::OutlineView>,
     (bool, lantern_word_layout::HideDeleted, bool),
     NumeralMode,
-    Option<lantern_word_layout::TypingWord>,
     (bool, bool),
 );
 
@@ -91,11 +89,9 @@ pub(super) type LayoutKey = (
     f32,
     ViewMode,
     Option<u32>,
-    bool,
     Option<lantern_word_layout::outline::OutlineView>,
     (bool, lantern_word_layout::HideDeleted, bool),
     NumeralMode,
-    Option<lantern_word_layout::TypingWord>,
     (bool, bool),
 );
 

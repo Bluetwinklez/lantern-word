@@ -68,7 +68,7 @@ fn list(s: &mut Session, v: &Value) -> CmdResult {
     }))
 }
 
-fn install(s: &mut Session, v: &Value) -> CmdResult {
+fn install(_s: &mut Session, v: &Value) -> CmdResult {
     let locale = locale_param(v)?;
     if packs::is_installed(&locale) {
         return Ok(json!({"locale": locale, "installed": true, "already": true}));
@@ -78,15 +78,12 @@ fn install(s: &mut Session, v: &Value) -> CmdResult {
     }
     let done =
         packs::installed().into_iter().find(|p| p.locale == locale).ok_or_else(|| CmdError::Failed(format!("the {locale} pack didn't install")))?;
-    // Spelling and hyphenation in that language change.
-    s.relayout();
     Ok(json!({"locale": done.locale, "name": done.name, "licence": done.licence, "installed": true}))
 }
 
-fn remove(s: &mut Session, v: &Value) -> CmdResult {
+fn remove(_s: &mut Session, v: &Value) -> CmdResult {
     let locale = locale_param(v)?;
     packs::remove(&locale).map_err(CmdError::Failed)?;
-    s.relayout();
     Ok(json!({"locale": locale, "installed": false}))
 }
 

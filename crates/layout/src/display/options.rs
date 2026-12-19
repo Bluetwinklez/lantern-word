@@ -50,6 +50,8 @@ pub struct DisplayOptions {
     /// Leave this object out of the page: while it is dragged, the preview under the pointer
     /// stands in for it, so the page must not also show it where it was.
     pub hide_object: Option<lantern_word_doc::Pos>,
+    /// Automatic spelling and grammar results for the page being drawn.
+    pub proof_marks: Option<std::sync::Arc<crate::para::ProofMarks>>,
 }
 
 impl Default for DisplayOptions {
@@ -64,6 +66,7 @@ impl Default for DisplayOptions {
             hide_ink: false,
             revisions: MarkupOptions::default(),
             hide_object: None,
+            proof_marks: None,
         }
     }
 }

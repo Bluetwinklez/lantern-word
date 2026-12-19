@@ -235,10 +235,7 @@ fn options(s: &mut Session, v: &Value) -> CmdResult {
     if !add.is_empty() || !remove.is_empty() {
         s.persist_user_dictionary(&remove);
     }
-    if setting {
-        // Marks, hidden text and proofing change what is laid out.
-        s.relayout();
-    } else {
+    if !setting {
         s.push_ui_request(json!({"open": "options", "pane": pane}));
     }
     let mut r = current(s);

@@ -3718,24 +3718,18 @@ fn preview_layout_keeps_the_word_being_typed_unmarked() {
     s.view.proofing = true;
     run(&mut s, "caret.docEnd", json!({}));
     run(&mut s, "text.insert", json!({"text": " wrld"}));
-    let marks = |l: &lantern_word_layout::DocLayout, doc: &lantern_word_doc::Document| -> Vec<String> {
-        let text = &doc.para(StoryRef::Body, &lantern_word_doc::Path(vec![0])).unwrap().text;
-        l.pages[0]
-            .items
-            .iter()
-            .filter_map(|i| match i {
-                lantern_word_layout::Placed::Lines { para, path, .. } if path.0 == [0] => {
-                    Some(para.issues.iter().filter(|i| !i.2).map(|i| text[i.0..i.1].to_string()).collect::<Vec<_>>())
-                }
-                _ => None,
-            })
-            .flatten()
-            .collect()
+    let opts = lantern_word_layout::ProofOptions { grammar: s.prefs.mark_grammar, spelling: s.prefs.spelling() };
+    let marks = |l: &lantern_word_layout::DocLayout, doc: &lantern_word_doc::Document, typing| -> Vec<String> {
+        let path = lantern_word_doc::Path::top(0);
+        let text = &doc.para(StoryRef::Body, &path).unwrap().text;
+        let marks = lantern_word_layout::para::ProofMarks::check_page(doc, &l.pages[0], opts, typing);
+        marks.issues(StoryRef::Body, &path).iter().filter(|i| !i.2).map(|i| text[i.0..i.1].to_string()).collect()
     };
     let doc = s.doc.clone();
-    assert_eq!(marks(&s.layout(), &doc), ["helo"], "the page itself: only the finished word is marked");
+    let typing = s.proofing_word(None);
+    assert_eq!(marks(&s.layout(), &doc, typing), ["helo"], "the page itself: only the finished word is marked");
     let (copy, _, preview) = s.preview_layout("insert.table", &json!({"rows": 2, "cols": 2})).unwrap();
-    assert_eq!(marks(&preview, &copy), ["helo"]);
+    assert_eq!(marks(&preview, &copy, s.proofing_word(Some(&copy))), ["helo"]);
 }
 
 #[test]

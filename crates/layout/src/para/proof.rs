@@ -1,5 +1,59 @@
 // Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE.
+use std::collections::BTreeMap;
+
+use lantern_word_doc::{Path, StoryRef};
+
 use super::{CharProps, Document, Paragraph, ResolvedChar};
+use crate::{Page, Placed, ProofOptions, TypingWord};
+
+/// Byte ranges checked for one page, using the same language spans as its laid-out text.
+#[derive(Debug, Hash)]
+pub struct ProofMarks(BTreeMap<StoryRef, BTreeMap<Path, Vec<(usize, usize, bool)>>>);
+
+impl ProofMarks {
+    /// Check only paragraphs placed on this page, using immutable document and layout snapshots.
+    pub fn check_page(doc: &Document, page: &Page, opts: ProofOptions, typing: Option<TypingWord>) -> Self {
+        fn check_items(
+            marks: &mut ProofMarks,
+            doc: &Document,
+            items: &[Placed],
+            opts: &ProofOptions,
+            typing: Option<TypingWord>,
+        ) {
+            for item in items {
+                match item {
+                    Placed::Lines { story, path, para, .. } => {
+                        let Some(p) = doc.para(*story, path) else { continue };
+                        marks.0.entry(*story).or_default().entry(path.clone()).or_insert_with(|| {
+                            let typing = typing.filter(|t| t.rev == p.rev).map(|t| (t.start, t.end));
+                            proof_issues(p, &para.proof_runs, opts, typing, is_list_item(doc, p))
+                        });
+                    }
+                    Placed::Clip { items, .. } => check_items(marks, doc, items, opts, typing),
+                    _ => {}
+                }
+            }
+        }
+
+        let mut marks = Self(BTreeMap::new());
+        for items in [&page.items, &page.header, &page.footer] {
+            check_items(&mut marks, doc, items, &opts, typing);
+        }
+        for paths in marks.0.values_mut() {
+            paths.retain(|_, issues| !issues.is_empty());
+        }
+        marks.0.retain(|_, paths| !paths.is_empty());
+        marks
+    }
+
+    pub fn issues(&self, story: StoryRef, path: &Path) -> &[(usize, usize, bool)] {
+        self.0.get(&story).and_then(|paths| paths.get(path)).map_or(&[], Vec::as_slice)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
 
 /// One run's proofing: its bytes in the paragraph, its language (`w:lang`, resolved through the
 /// styles: the document default, paragraph and character styles, direct formatting) and whether
