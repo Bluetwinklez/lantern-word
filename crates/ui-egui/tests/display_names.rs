@@ -1,9 +1,24 @@
 //! Guard the production display surfaces without banning compatibility identifiers or notices.
 use std::path::{Path, PathBuf};
 
-const BANNED: &[&str] = &["SmartArt", "WordArt"];
+const BANNED_FEATURE_NAMES: &[&str] = &["SmartArt", "WordArt"];
+const BANNED: &[&str] = &[
+    "word document",
+    "word documents",
+    "word template",
+    "word templates",
+    "word 20",
+    "office 20",
+    "microsoft",
+    "word xml",
+    "word sources",
+    "word file",
+    "word packages",
+    "word bibliography",
+    "word's",
+];
 const ALLOWED: &[&str] = &["SmartArt Design"];
-const ROOTS: &[&str] = &["src", "../engine/src/cmd"];
+const ROOTS: &[&str] = &["src", "../engine/src/cmd", "../../apps/lantern-word-cli/src", "../mcp/src/server.rs"];
 
 fn is_word(c: char) -> bool {
     c.is_alphanumeric() || c == '_'
@@ -13,9 +28,23 @@ fn banned_display(text: &str) -> bool {
     if ALLOWED.contains(&text) || text.strip_prefix("SmartArt Design › ").is_some_and(|group| !banned_display(group)) {
         return false;
     }
-    BANNED.iter().any(|banned| {
+    if BANNED_FEATURE_NAMES.iter().any(|&banned| {
         text.match_indices(banned)
             .any(|(at, _)| !text[..at].chars().next_back().is_some_and(is_word) && !text[at + banned.len()..].chars().next().is_some_and(is_word))
+    }) {
+        return true;
+    }
+
+    let text = text.to_ascii_lowercase();
+    BANNED.iter().any(|&banned| {
+        text.match_indices(banned).any(|(at, _)| {
+            let before = &text[..at];
+            let after = &text[at + banned.len()..];
+            let own_name = matches!(banned, "word document" | "word documents" | "word's")
+                && before.strip_suffix("lantern ").is_some_and(|prefix| !prefix.chars().next_back().is_some_and(is_word));
+            // The version prefixes also match full years, such as "Office 2003".
+            !own_name && !before.chars().next_back().is_some_and(is_word) && (banned.ends_with(" 20") || !after.chars().next().is_some_and(is_word))
+        })
     })
 }
 
@@ -153,12 +182,18 @@ fn production_display_names_stay_neutral() {
         assert!(path.exists(), "guard source root must exist: {}", path.display());
         check_tree(&path, &mut failures);
     }
+    let catalog = include_str!("../locales/en/lantern-word.tsv");
+    for text in catalog.lines().flat_map(|line| line.split('\t').skip(1)) {
+        if banned_display(text) {
+            failures.push(format!("locales/en/lantern-word.tsv: {text:?}"));
+        }
+    }
     assert!(failures.is_empty(), "Banned display names:\n{}", failures.join("\n"));
 }
 
 #[test]
 fn guard_distinguishes_labels_from_identifiers_and_comments() {
-    for name in BANNED {
+    for &name in BANNED_FEATURE_NAMES.iter().chain(BANNED) {
         assert!(banned_display(name), "{name}");
     }
     for name in ALLOWED {
@@ -171,6 +206,24 @@ fn guard_distinguishes_labels_from_identifiers_and_comments() {
     assert!(!banned_display("insert.smartArt"));
     assert_eq!(literals("// \"ignored\"\n/* \"ignored\" */ \"label\""), ["label"]);
     assert_eq!(literals("r#\"raw label\"#"), ["raw label"]);
+}
+
+#[test]
+fn guard_rejects_branded_file_labels_and_help() {
+    for text in [
+        "Save as Word Template…",
+        "Normal WORD DOCUMENT",
+        "Open Word documents or Word templates.",
+        "Office 2003 Default",
+        "Word 2003 XML Document",
+        "Compatible with Microsoft",
+        "Save the Lantern Word document as a Word template.",
+    ] {
+        assert!(banned_display(text), "{text}");
+    }
+    for text in ["Lantern Word document (*.lword)", "Lantern Word's settings", "Office Open XML", "wordml2003", "office2003"] {
+        assert!(!banned_display(text), "{text}");
+    }
 }
 
 #[test]

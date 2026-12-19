@@ -124,7 +124,7 @@ pub fn specs() -> Vec<CommandSpec> {
         })
         .params(r#"{"value": "topLeft|topCenter|…|bottomRight"}"#)),
         t(CommandSpec::new("table.textDirection", "Text Direction", "Table Layout › Alignment", text_direction)
-            .params(r#"{"value"?: "horizontal|down|up"} (default: the next direction after the caret cell's, like Word's button)"#)),
+            .params(r#"{"value"?: "horizontal|down|up"} (default: the next direction after the caret cell's)"#)),
         t(CommandSpec::new("table.autofit", "AutoFit", "Table Layout › Cell Size", autofit).params(r#"{"mode": "contents|window|fixed"}"#)),
         t(CommandSpec::new("table.distributeColumns", "Distribute Columns", "Table Layout › Cell Size", |s, _| {
             with_table(s, |t| {

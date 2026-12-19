@@ -301,7 +301,10 @@ impl WordApp {
                 && let Some(pw) = params.get("password").filter(|v| !v.is_null())
             {
                 if !lantern_word_engine::io::can_encrypt(&name) || pw.as_str().is_none_or(str::is_empty) {
-                    return Err("only Word documents (.docx, .docm, .dotx, .dotm) and OpenDocument text files (.odt, .ott) can be saved with a password, and it can't be empty".into());
+                    return Err(tl!(
+                        "Only .docx, .docm, .dotx, .dotm, .odt and .ott files can be saved with a password. The password must have at least one character."
+                    )
+                    .into());
                 }
                 self.session.run("file.encrypt", &json!({"password": pw})).map_err(|e| e.to_string())?;
             }
@@ -1233,7 +1236,7 @@ impl WordApp {
                 Ok(json!({"settingsOpened": true}))
             }
             Ok(DefaultApp::MadeDefault) => {
-                self.status(tl!("Lantern Word is now the default app for Word documents."));
+                self.status(tl!("Lantern Word is now the default app for supported documents and templates."));
                 Ok(json!({"default": true}))
             }
             Err(e) => {

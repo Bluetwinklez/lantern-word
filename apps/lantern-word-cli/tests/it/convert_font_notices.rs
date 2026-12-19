@@ -5,7 +5,7 @@ use std::path::Path;
 use std::process::Command;
 use lantern_word_doc::{Document, Paragraph, para_block};
 
-const NOTE: &str = "lines and pages may not match Word's";
+const NOTE: &str = "line and page breaks may differ from the original";
 
 fn convert(input: &Path, output: &Path, flags: &[&str]) -> String {
     let run = Command::new(env!("CARGO_BIN_EXE_lantern-word-cli")).arg("convert").arg(input).arg(output).args(flags).output().unwrap();

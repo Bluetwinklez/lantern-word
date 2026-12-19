@@ -2335,7 +2335,7 @@ fn programmatic_calls_cannot_change_the_default_apps() {
 #[test]
 fn the_default_app_button_shows_only_with_the_hosts_hook() {
     use egui_kittest::kittest::Queryable;
-    const LABEL: &str = "Make Lantern Word the default for Word documents…";
+    const LABEL: &str = "Make Lantern Word the default for documents…";
     for hook in [false, true] {
         let calls = std::rc::Rc::new(std::cell::Cell::new(0));
         let mut a = app();

@@ -73,7 +73,7 @@ pub(super) fn save_as(ui: &mut Ui, app: &mut WordApp) {
     }
     // A Word template in the user templates folder, which File › New lists under Personal (#2852).
     if clicked(
-        &Button::new(label("Save as Word Template…"))
+        &Button::new(label("Save as DOTX Template…"))
             .id_salt("save-as-template")
             .tooltip(tl!("Saves a .dotx template in your templates folder. It shows up in File › New under Personal.").to_owned())
             .show(ui),

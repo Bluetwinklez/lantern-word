@@ -33,7 +33,7 @@ pub fn open_filters(purpose: &str) -> Vec<(&'static str, &'static [&'static str]
     match purpose {
         "picture" => vec![(tl!("Pictures"), PICTURES)],
         "font" => vec![(tl!("Fonts"), lantern_word_fonts::FONT_FILE_EXTS)],
-        "sources" => vec![(tl!("Word sources"), &["xml"]), (tl!("All files"), &["*"])],
+        "sources" => vec![(tl!("Bibliography sources"), &["xml"]), (tl!("All files"), &["*"])],
         "recipients" => vec![(tl!("Recipient lists"), lantern_word_engine::cmd::mailings::RECIPIENT_EXTENSIONS), (tl!("All files"), &["*"])],
         _ => vec![
             (tl!("Documents"), OPEN_EXTS),

@@ -91,15 +91,16 @@
 	XML (*.xml)	XML (*.xml)
 	Pictures	Pictures
 	Fonts	Fonts
-	Word sources	Word sources
+	Bibliography sources	Bibliography sources
 	All files	All files
 	Recipient lists	Recipient lists
 	Documents	Documents
 	Lantern Word document	Lantern Word document
 	Office Open XML document	Office Open XML document
 	PDF document (*.pdf)	PDF document (*.pdf)
-	XML Document (*.xml)	XML Document (*.xml)
-	Legacy XML Document (*.xml)	Legacy XML Document (*.xml)
+	DOCX document (*.docx)	DOCX document (*.docx)
+	Flat OPC XML (*.xml)	Flat OPC XML (*.xml)
+	WordprocessingML 2003 XML (*.xml)	WordprocessingML 2003 XML (*.xml)
 	Web page (*.html)	Web page (*.html)
 	Plain text (*.txt)	Plain text (*.txt)
 	Page image (*.png)	Page image (*.png)
@@ -108,7 +109,16 @@
 	Moderate	Moderate
 	Wide	Wide
 	Mirrored	Mirrored
-	Legacy Default	Legacy Default
+	Legacy margins	Legacy margins
+	Save as DOTX Template…	Save as DOTX Template…
+	Normal Document	Normal Document
+	Make Lantern Word the default for documents…	Make Lantern Word the default for documents…
+	File › New lists the .dotx and .dotm templates here under Personal. Save as DOTX Template starts here.	File › New lists the .dotx and .dotm templates here under Personal. Save as DOTX Template starts here.
+	Opens documents and templates in the supported formats with Lantern Word from now on.	Opens documents and templates in the supported formats with Lantern Word from now on.
+	To make Lantern Word the default for a file type, select a file of that type in Finder, choose File › Get Info, pick Lantern Word under Open with, then click Change All.	To make Lantern Word the default for a file type, select a file of that type in Finder, choose File › Get Info, pick Lantern Word under Open with, then click Change All.
+	Only .docx, .docm, .dotx, .dotm, .odt and .ott files can be saved with a password. The password must have at least one character.	Only .docx, .docm, .dotx, .dotm, .odt and .ott files can be saved with a password. The password must have at least one character.
+	Lantern Word is now the default app for supported documents and templates.	Lantern Word is now the default app for supported documents and templates.
+	Only text properties can be added here.	Only text properties can be added here.
 	the clipboard is empty	the clipboard is empty
 	ODT: no reader	ODT: no reader
 	{name}: this document was made by a newer version of Lantern Word (format version {version})	{name}: this document was made by a newer version of Lantern Word (format version {version})

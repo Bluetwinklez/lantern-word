@@ -22,8 +22,8 @@ USAGE:
                                               convert between formats (lword, docx, doc [read], pdf, odt, rtf, html, epub [write], md, tex, txt, json, png,
                                               xml); --update-fields refreshes unlocked fields before saving
                                               (if protection blocks updates, they are skipped with a warning);
-                                              an .xml file is a Word XML Document (Flat OPC), or with
-                                              --format wordml2003 a Word 2003 XML Document;
+                                              an .xml file is Flat OPC XML, or with
+                                              --format wordml2003 it is WordprocessingML 2003 XML;
                                               --markup (Print Markup): comments beside each page and
                                               tracked changes in pdf/png, a comment list in html/md/txt;
                                               --pdf-a 1b|2b selects an archival PDF profile;
@@ -85,7 +85,7 @@ USAGE:
   lantern-word-cli [<command>] -h | --help       this help
   lantern-word-cli --version
 
-A password-protected Word file is opened with --password PASS, --password-file PATH or the
+A password-protected document is opened with --password PASS, --password-file PATH or the
 LANTERN_WORD_PASSWORD environment variable; a password given on the command line is readable by
 every other process, so the other two are better. A file opened with a password is written with
 it again, as the app does. Exports that cannot carry a password (pdf, html, txt) stay plain. The
@@ -746,7 +746,7 @@ fn report_missing_metric_font(word: &str, used: &str) {
     use std::io::Write as _;
     let _ = writeln!(
         std::io::stderr().lock(),
-        "note: {word} is drawn in {used}, which measures differently, so lines and pages may not match Word's; uncovered characters may use glyph fallback"
+        "note: {word} is drawn in {used}, which measures differently, so line and page breaks may differ from the original; uncovered characters may use glyph fallback"
     );
 }
 

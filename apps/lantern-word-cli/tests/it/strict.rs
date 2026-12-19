@@ -149,7 +149,7 @@ fn an_uncovered_code_point_fails_strict_with_a_report_and_no_file() {
         assert_eq!(r.status.code(), Some(3), "{}", stderr(&r));
         let text = stderr(&r);
         assert!(text.contains(&format!("lantern-word-cli: strict: 1 character cannot be drawn: {cp} (×3)")), "{text}");
-        assert!(!text.contains("lines and pages may not match Word's"), "{text}");
+        assert!(!text.contains("line and page breaks may differ from the original"), "{text}");
         assert!(r.stdout.is_empty());
         let json = report_json(&r);
         assert_eq!(json["schema"], 1);

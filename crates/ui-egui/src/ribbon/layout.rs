@@ -43,7 +43,7 @@ pub(super) fn margins_items(ui: &mut Ui, app: &mut WordApp) {
         (tl!("Moderate"), "moderate", None),
         (tl!("Wide"), "wide", None),
         (tl!("Mirrored"), "mirrored", None),
-        (tl!("Legacy Default"), "office2003", None),
+        (tl!("Legacy margins"), "office2003", None),
     ] {
         let label = match uniform {
             Some(pt) => crate::i18n::fmt(label, &[("size", &app.session.format_length(pt))]),

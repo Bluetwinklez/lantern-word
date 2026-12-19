@@ -107,13 +107,13 @@ pub fn specs() -> Vec<CommandSpec> {
         }).pure(),
         CommandSpec::new("file.save", "Save", "File", save)
             .key("Mod+S / Shift+F12 / Alt+Shift+F2")
-            .params(r#"{"path"?: string (required with `copy`), "password"?: string (encrypt this and later saves with it, as file.encrypt does), "markup"?: bool (Print Markup for a PDF, PNG, HTML, Markdown or text copy: comments shown; default file.printMarkup), "format"?: "wordml2003" (an .xml file as a Word 2003 XML Document) | "flatopc" (as a Word XML Document, the default; saving over a Word 2003 XML file keeps that format), "strict"?: bool (a .pdf or .png only: refuse, writing nothing, if a character can't be drawn or a picture is missing; see file.strictReport), "pdfA"?: "1b" | "2b" (archival PDF), "pdfUA"?: bool (accessible PDF/UA-1 PDF; see file.exportPdf), "metricFontNotices"?: bool (for a native PDF save, include the output's [core family, drawn family] pairs in the result), "copy"?: bool (write a copy at `path`, as File › Export does: the document keeps its own file, unsaved changes and save stamps; not with `password`), "ifUnchanged"?: bool (AutoSave: refuse, writing nothing, if the document's own file was changed or removed by another program since it was opened or saved here)}"#)
+            .params(r#"{"path"?: string (required with `copy`), "password"?: string (encrypt this and later saves with it, as file.encrypt does), "markup"?: bool (Print Markup for a PDF, PNG, HTML, Markdown or text copy: comments shown; default file.printMarkup), "format"?: "wordml2003" (an .xml file as WordprocessingML 2003 XML) | "flatopc" (as Flat OPC XML, the default; saving over a WordprocessingML 2003 XML file keeps that format), "strict"?: bool (a .pdf or .png only: refuse, writing nothing, if a character can't be drawn or a picture is missing; see file.strictReport), "pdfA"?: "1b" | "2b" (archival PDF), "pdfUA"?: bool (accessible PDF/UA-1 PDF; see file.exportPdf), "metricFontNotices"?: bool (for a native PDF save, include the output's [core family, drawn family] pairs in the result), "copy"?: bool (write a copy at `path`, as File › Export does: the document keeps its own file, unsaved changes and save stamps; not with `password`), "ifUnchanged"?: bool (AutoSave: refuse, writing nothing, if the document's own file was changed or removed by another program since it was opened or saved here)}"#)
             .pure(),
         CommandSpec::new("file.saveAs", "Save As", "File", save_as).key(super::mac_or("F12 / Mod+Shift+S", "F12 / Alt+F2")).params(r#"{"path": string, "password"?: string, "markup"?: bool, "format"?: string (as file.save), "pdfA"?: "1b" | "2b", "pdfUA"?: bool (as file.save), "strict"?: bool (as file.save), "copy"?: bool (as file.save)}"#).pure(),
         // Pure: the password must not land in Repeat or a recorded macro, and it isn't an edit
         // to undo; it marks the document as changed itself.
         CommandSpec::new("file.encrypt", "Encrypt with Password", "File › Info › Protect Document", encrypt)
-            .params(r#"{"password": string (Word packages and OpenDocument text files (.odt, .ott) are saved encrypted with it; a save in another format is refused, a `copy` is not) | null or "" (saved unencrypted)}"#)
+            .params(r#"{"password": string (.docx, .docm, .dotx, .dotm, .odt and .ott files are saved encrypted with it; a save in another format is refused, a `copy` is not) | null or "" (saved unencrypted)}"#)
             .pure(),
         CommandSpec::new("file.exportPdf", "Export PDF", "File › Export", |s, v| {
             // No path (the command search, say): the app asks where to save, as File › Export
@@ -588,7 +588,7 @@ fn plan_save(s: &mut Session, v: &Value, path: PathBuf, as_copy: bool, check_dis
         };
         if !crate::io::can_encrypt(&path.to_string_lossy()) {
             return Err(CmdError::Params(
-                "only Word documents (.docx, .docm, .dotx, .dotm) and OpenDocument text files (.odt, .ott) can be saved with a password".into(),
+                "only .docx, .docm, .dotx, .dotm, .odt and .ott files can be saved with a password".into(),
             ));
         }
         lantern_word_docx::check_password(pw).map_err(|e| CmdError::Params(e.to_string()))?;
@@ -781,7 +781,7 @@ pub fn check_keeps_password(s: &Session, name: &str) -> Result<(), String> {
 fn check_output_password(password: Option<&crate::io::Password>, name: &str) -> Result<(), String> {
     if password.is_some() && !crate::io::can_encrypt(name) {
         return Err(format!(
-            "{name} can't keep the document's password: only Word documents (.docx, .docm, .dotx, .dotm) and OpenDocument text files (.odt, .ott) can be saved with one. Remove the password (Encrypt with Password) or export a copy"
+            "{name} can't keep the document's password: only .docx, .docm, .dotx, .dotm, .odt and .ott files can be saved with one. Remove the password (Encrypt with Password) or export a copy"
         ));
     }
     Ok(())

@@ -33,16 +33,16 @@ pub(super) fn mailings(row: &mut RibbonRow<'_>, app: &mut WordApp) {
             |ui, _| {
                 let kind = app.session.merge.kind.clone();
                 for (label, k) in [
-                    ("Letters", "letters"),
-                    ("E-mail Messages", "emails"),
-                    ("Envelopes", "envelopes"),
-                    ("Labels", "labels"),
-                    ("Directory", "directory"),
-                    ("Normal Word Document", "normal"),
+                    (crate::tl!("Letters"), "letters"),
+                    (crate::tl!("E-mail Messages"), "emails"),
+                    (crate::tl!("Envelopes"), "envelopes"),
+                    (crate::tl!("Labels"), "labels"),
+                    (crate::tl!("Directory"), "directory"),
+                    (crate::tl!("Normal Document"), "normal"),
                 ] {
                     let current = kind == k || (k == "normal" && kind.is_empty());
                     MenuItem::command(CommandRef::with_params("mailings.start", json!({"kind": k})))
-                        .label(crate::tl!(label))
+                        .label(label)
                         .radio_mark(current)
                         .show(ui);
                 }
