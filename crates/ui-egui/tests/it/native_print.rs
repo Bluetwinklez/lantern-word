@@ -285,7 +285,10 @@ fn native_ranges_and_parity_do_not_duplicate_spooler_copies() {
     assert_eq!(app.session.export_layout().pages.len(), 3);
     choose_queue(&mut app, json!({"copies":3}));
     for bad in [json!({"pages":"8"}), json!({"parity":"bad"}), json!({"copies":0}), json!({"collate":"yes"})] {
-        assert!(app.run("ui.printSubmit", bad).is_err());
+        // A range or parity only the finished layout can check is refused by the render job, which
+        // says so on the status bar; the rest is refused at once.
+        let refused_at_once = app.run("ui.printSubmit", bad.clone()).is_err();
+        assert!(refused_at_once || status_text(&mut app).contains("Print failed"), "{bad}: not refused");
     }
     assert_eq!(fake.jobs(), 0, "invalid settings do not send any job");
     let params = json!({"pages":"1-3","parity":"odd","collate":false});
