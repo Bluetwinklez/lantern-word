@@ -1983,7 +1983,7 @@ fn try_resume(doc: &Document, cache: &mut LayoutCache, opts: &LayoutOptions) -> 
         stacked_marks,
         mirror: cp.mirror,
         table_keys: Vec::new(),
-        pin: cp.pin,
+        pin: cp.pin.clone(),
         footer_wraps: HashMap::new(),
         header_tables: HashMap::new(),
         fitted: HashMap::new(),
