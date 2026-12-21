@@ -235,6 +235,9 @@ pub struct Session {
     pub windows: crate::cmd::view::Windows,
     /// Read Aloud player (Review › Speech).
     pub read_aloud: crate::speech::ReadAloud,
+    /// The file and its stamp a manual save was refused over because another program had changed
+    /// it (L6): the same save asked for again goes through. Not part of any document.
+    pub(crate) changed_on_disk_warned: Option<(std::path::PathBuf, crate::io::FileStamp)>,
     /// Preferences the front end saves between runs.
     pub prefs: Prefs,
     /// The system region (#838): the paper a new blank document starts on, the default

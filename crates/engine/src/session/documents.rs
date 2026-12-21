@@ -319,6 +319,7 @@ impl Session {
             building_blocks: _,
             ui_requests: _,
             read_aloud: _,
+            changed_on_disk_warned: _,
             prefs: _,
             system_region: _,
             keymap: _,

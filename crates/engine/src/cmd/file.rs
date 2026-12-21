@@ -579,6 +579,21 @@ fn plan_save(s: &mut Session, v: &Value, path: PathBuf, as_copy: bool, check_dis
     {
         return Err(crate::ErrorCode::ChangedOnDisk(name()).into());
     }
+    // A save the user asks for (Ctrl+S) over the document's own file that another program has
+    // changed since it was opened or saved here is refused once, so those changes are not lost
+    // unseen (L6); asking again for the same state of the file overwrites it, or Save As keeps both.
+    if check_disk && !own_conditional && !as_copy && s.path.as_deref() == Some(path.as_path()) {
+        if let Some(stamp) = s.disk_stamp
+            && let Some(now) = crate::io::file_stamp(&path)
+            && now != stamp
+        {
+            if s.changed_on_disk_warned.as_ref() != Some(&(path.clone(), now)) {
+                s.changed_on_disk_warned = Some((path.clone(), now));
+                return Err(crate::ErrorCode::ChangedOnDisk(name()).into());
+            }
+        }
+        s.changed_on_disk_warned = None;
+    }
     if as_copy && v.get("password").is_some_and(|pw| !pw.is_null()) {
         return Err(CmdError::Params("`password` changes the document's own saves, so it can't come with `copy` (use file.encrypt)".into()));
     }

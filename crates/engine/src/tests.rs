@@ -17885,6 +17885,10 @@ fn an_if_unchanged_save_leaves_a_file_another_program_changed() {
 
     // The user's own Save writes it, and AutoSave goes on from there.
     write_theirs();
+    // L6: the first Save over their changes is refused, and asking again writes.
+    let err = s.run("file.save", &json!({})).unwrap_err().to_string();
+    assert!(err.contains("shared.docx") && err.contains("another program"), "{err}");
+    assert_eq!(std::fs::read(&path).unwrap(), theirs, "their version stays after the first Save");
     s.run("file.save", &json!({})).unwrap();
     assert_ne!(std::fs::read(&path).unwrap(), theirs);
     s.run("text.insert", &json!({"text": "on "})).unwrap();
