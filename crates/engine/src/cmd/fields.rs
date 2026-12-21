@@ -286,6 +286,44 @@ mod tests {
         s
     }
 
+    /// L24: fields that name a file or a network share (`INCLUDETEXT`, `INCLUDEPICTURE`, `LINK`,
+    /// `DDE`, `IMPORT`) are never fetched on Update Field: a `\\host\share` target would leak
+    /// the user's credentials to that host. The cached result stays as it was.
+    #[test]
+    fn update_fields_never_reads_a_file_or_share_named_by_a_field() {
+        let mut s = Session::new(lantern_word_doc::Document::new());
+        let targets = [
+            r#"INCLUDETEXT "\\host\share\a.docx""#,
+            r#"INCLUDEPICTURE "\\host\share\a.png""#,
+            r#"LINK Word.Document.12 "\\host\share\a.docx" "" \a"#,
+            r#"DDE "cmd" "/c calc" "x""#,
+            r#"IMPORT "\\host\share\a.png""#,
+            r#"INCLUDETEXT "C:\\Windows\\win.ini""#,
+        ];
+        for instr in targets {
+            s.run("insert.field", &json!({"instr": instr, "result": "cached"})).unwrap();
+            s.run("text.insert", &json!({"text": " "})).unwrap();
+        }
+        s.run("references.updateFields", &json!({})).unwrap();
+        let results: Vec<String> = s
+            .doc
+            .body
+            .first()
+            .and_then(|b| b.as_para())
+            .map(|p| {
+                p.objects
+                    .iter()
+                    .filter_map(|o| match o {
+                        InlineObject::Field { result, .. } => Some(result.clone()),
+                        _ => None,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        assert_eq!(results.len(), targets.len());
+        assert!(results.iter().all(|r| r == "cached"), "{results:?}");
+    }
+
     /// #1798: Update Field evaluates `DOCPROPERTY` against custom and built-in document
     /// properties (with a `\* MERGEFORMAT` switch), instead of leaving the cached result.
     #[test]

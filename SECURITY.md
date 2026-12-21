@@ -24,3 +24,16 @@ Fixes go into `main` and ship in the next release. Older releases don't get back
 In scope: anything that lets a document, file, command, MCP or control-channel request, or network response read or write files it shouldn't, run code, leak data, or crash Lantern Word and lose the user's work.
 
 Crashes from hostile input count, because Lantern Word treats every panic as a bug (see [Never crash](AGENTS.md)).
+
+## Network paths
+
+Lantern Word makes no network request unless you turn the feature on. Every outbound path:
+
+- **Update check**: off by default; Help > Check for Updates asks, or Options turns the start-up check on.
+- **WebDAV save and open**: only to the HTTPS address you type; redirects are not followed. A private or loopback host is logged as a warning.
+- **Translation endpoint**: only to the HTTPS address you type, when enabled; same rules as WebDAV.
+- **Language packs**: only when you install one from Options > Language.
+- **Control channel (`--control`)**: off by default; listens on 127.0.0.1 and needs the token. It reads and writes any path your account can, so keep the token file private.
+
+Fields that name a file or a share (`INCLUDETEXT`, `INCLUDEPICTURE`, `LINK`, `DDE`) and external
+relationships in a document are never fetched.
