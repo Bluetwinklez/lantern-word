@@ -850,61 +850,23 @@ impl Document {
         }
     }
 
-    /// Drop what points at nothing, for models from untrusted JSON: a paragraph or character
-    /// style id the style sheet does not define, a list reference to a numbering definition that
-    /// does not exist, comment anchors whose comment is missing, a comment reply to a missing
-    /// comment, and a style based on, followed by or linked to a style that does not exist.
-    /// Layout and editing assume these resolve (B3-WORD-09).
+    /// Drop what points at nothing, for models from untrusted JSON: a list reference to a
+    /// numbering definition that does not exist, comment anchors whose comment is missing, and a
+    /// comment reply to a missing comment. Layout and editing assume these resolve (B3-WORD-09).
+    /// Style ids are left alone: Word documents name styles the sheet lacks, and the document
+    /// reads them as the default.
     pub fn repair_references(&mut self) {
         use std::collections::HashSet;
-        let style_ids: HashSet<String> = self.styles.styles.iter().map(|s| s.id.clone()).collect();
         let num_ids: HashSet<u32> = self.numbering.nums.iter().map(|n| n.id).collect();
         let comment_ids: HashSet<u32> = self.comments.keys().copied().collect();
-        let dangling = |id: &Option<String>| id.as_deref().is_some_and(|i| !style_ids.contains(i));
-        let dangling_list = |p: &crate::props::ParaProps| p.numbering.is_some_and(|n| n.num != 0 && !num_ids.contains(&n.num));
-        let sheet_bad = self.styles.styles.iter().any(|s| {
-            s.based_on.as_deref().is_some_and(|b| b == s.id || !style_ids.contains(b)) || dangling(&s.next) || dangling(&s.linked) || dangling_list(&s.para)
-        });
-        let sheet_fix = sheet_bad.then(|| {
-            let mut sheet = (*self.styles).clone();
-            for s in &mut sheet.styles {
-                if s.based_on.as_deref().is_some_and(|b| b == s.id || !style_ids.contains(b)) {
-                    s.based_on = None;
-                }
-                if dangling(&s.next) {
-                    s.next = None;
-                }
-                if dangling(&s.linked) {
-                    s.linked = None;
-                }
-                if dangling_list(&s.para) {
-                    s.para.numbering = None;
-                }
-            }
-            sheet
-        });
-        if let Some(sheet) = sheet_fix {
-            self.styles = Arc::new(sheet);
-        }
         for (id, c) in &mut self.comments {
             if c.parent.is_some_and(|p| p == *id || !comment_ids.contains(&p)) {
                 c.parent = None;
             }
         }
         let fix = |p: &mut Paragraph| {
-            if dangling(&p.props.style) {
-                p.props.style = None;
-            }
-            if dangling(&p.mark.style) {
-                p.mark.style = None;
-            }
-            if dangling_list(&p.props) {
+            if p.props.numbering.is_some_and(|n| n.num != 0 && !num_ids.contains(&n.num)) {
                 p.props.numbering = None;
-            }
-            for r in &mut p.runs {
-                if dangling(&r.props.style) {
-                    r.props.style = None;
-                }
             }
             let orphans: Vec<usize> = p
                 .objects_with_offsets()
