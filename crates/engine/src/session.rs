@@ -1,6 +1,7 @@
 // Modified from upstream by Bluetwinklez (renamed for Lantern); see NOTICE.
 //! The editing session: document, selection, undo/redo, layout, view state.
 
+use std::collections::VecDeque;
 use std::sync::Arc;
 
 use serde_json::Value;
@@ -138,7 +139,7 @@ pub struct Session {
     pub(crate) review_target: Option<crate::cmd::review::ReviewTarget>,
     /// Undo and redo steps. Shared so `run` can snapshot both stacks cheaply (a pointer per
     /// step) and put them back exactly when a command fails.
-    history: Vec<Arc<Undo>>,
+    history: VecDeque<Arc<Undo>>,
     /// Undo steps dropped so far because of the undo limit.
     undo_evicted: u64,
     redo: Vec<Arc<Undo>>,

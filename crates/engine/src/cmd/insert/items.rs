@@ -583,7 +583,7 @@ mod date_time_locale_tests {
         )
         .unwrap();
 
-        let path = s.doc.para_paths(StoryRef::Body).remove(0);
+        let path = s.doc.para_paths(StoryRef::Body).into_iter().next().unwrap();
         let p = s.doc.para(StoryRef::Body, &path).unwrap();
         let InlineObject::Field { result, .. } = &p.objects[0] else { panic!("expected DATE field") };
         let expected = format_date_in("d 'de' MMMM 'de' yyyy", Some("pt-BR"));
@@ -608,7 +608,7 @@ mod date_time_locale_tests {
             }),
         )
         .unwrap();
-        let path = s.doc.para_paths(StoryRef::Body).remove(0);
+        let path = s.doc.para_paths(StoryRef::Body).into_iter().next().unwrap();
         let p = s.doc.para(StoryRef::Body, &path).unwrap();
         assert_eq!(p.props_of_char(0).lang.as_deref(), Some("pt-BR"));
         assert_eq!(p.plain_text(), format_date_in("d 'de' MMMM 'de' yyyy", Some("pt-BR")));
@@ -644,7 +644,7 @@ mod date_time_locale_tests {
             s.run("review.language", &json!({"lang": lang, "default": true})).unwrap();
             s.run("insert.field", &json!({"instr": "TIME", "result": "stale"})).unwrap();
             crate::cmd::references::refresh_date_fields(&mut s.doc);
-            let path = s.doc.para_paths(StoryRef::Body).remove(0);
+            let path = s.doc.para_paths(StoryRef::Body).into_iter().next().unwrap();
             let p = s.doc.para(StoryRef::Body, &path).unwrap();
             let result = p.objects.iter().find_map(|o| if let InlineObject::Field { result, .. } = o { Some(result.clone()) } else { None });
             result.expect("a TIME field")

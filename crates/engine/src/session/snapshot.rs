@@ -244,7 +244,9 @@ impl Session {
         let gone = usize::try_from(self.undo_evicted.saturating_sub(evicted)).unwrap_or(usize::MAX);
         if gone > 0 {
             let back = gone.min(head.len());
-            self.history.splice(0..0, head.into_iter().take(back));
+            for step in head.into_iter().take(back).rev() {
+                self.history.push_front(step);
+            }
         }
         self.undo_evicted = evicted;
         self.autocap = None;

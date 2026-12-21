@@ -12,7 +12,7 @@ impl Session {
             return false;
         }
         self.typing_open = label == "Typing";
-        self.history.push(Arc::new(Undo {
+        self.history.push_back(Arc::new(Undo {
             label: label.to_string(),
             doc: self.doc.clone(),
             sel: self.sel.clone(),
@@ -21,7 +21,7 @@ impl Session {
             column: self.column.clone(),
         }));
         if self.history.len() > MAX_UNDO {
-            self.history.remove(0);
+            self.history.pop_front();
             self.undo_evicted += 1;
         }
         self.redo.clear();
@@ -32,13 +32,13 @@ impl Session {
 
     /// Take back the newest undo step: a command that joins an earlier step of its own.
     pub(crate) fn drop_last_undo_step(&mut self) {
-        self.history.pop();
+        self.history.pop_back();
     }
 
     /// Record `doc`/`sel` as their own undo step after the fact and close the typing group, so
     /// Undo right after an automatic change (AutoFormat, AutoCorrect) reverts only that change.
     pub fn push_undo(&mut self, label: &str, doc: Document, sel: Selection) {
-        self.history.push(Arc::new(Undo {
+        self.history.push_back(Arc::new(Undo {
             label: label.to_string(),
             doc,
             sel,
@@ -47,7 +47,7 @@ impl Session {
             column: None,
         }));
         if self.history.len() > MAX_UNDO {
-            self.history.remove(0);
+            self.history.pop_front();
             self.undo_evicted += 1;
         }
         self.typing_open = false;
@@ -148,13 +148,13 @@ impl Session {
     }
 
     pub fn undo_label(&self) -> Option<&str> {
-        self.history.last().map(|u| u.label.as_str())
+        self.history.back().map(|u| u.label.as_str())
     }
 
     /// Whether a single stroke Undo restores the same selection in document text.
     /// A stroke can put an object character in front of a selection without moving it.
     pub fn stroke_undo_keeps_selection(&self) -> bool {
-        let (Some(step), Some(stroke)) = (self.history.last(), self.registry.get("draw.stroke")) else { return false };
+        let (Some(step), Some(stroke)) = (self.history.back(), self.registry.get("draw.stroke")) else { return false };
         if step.label != stroke.label {
             return false;
         }
@@ -230,7 +230,7 @@ impl Session {
         if let Some(c) = self.autocap.take().filter(|c| c.depth == steps) {
             c.add_exceptions(&mut self.prefs.autocorrect);
         }
-        let Some(u) = self.history.pop().map(Arc::unwrap_or_clone) else { return false };
+        let Some(u) = self.history.pop_back().map(Arc::unwrap_or_clone) else { return false };
         let cur = Undo {
             label: u.label.clone(),
             doc: std::mem::replace(&mut self.doc, u.doc),
@@ -249,7 +249,7 @@ impl Session {
 
     /// Would Undo (or Redo) take the document's protection away? Only Stop Protection lifts it.
     pub fn step_lifts_protection(&self, redo: bool) -> bool {
-        let next = if redo { self.redo.last() } else { self.history.last() };
+        let next = if redo { self.redo.last() } else { self.history.back() };
         next.is_some_and(|u| crate::cmd::protect::protection_lifted(&self.doc, &u.doc))
     }
 
@@ -266,7 +266,7 @@ impl Session {
             pending_at: std::mem::replace(&mut self.pending_at, u.pending_at),
             column: std::mem::replace(&mut self.column, u.column),
         };
-        self.history.push(Arc::new(cur));
+        self.history.push_back(Arc::new(cur));
         self.note_body_replaced();
         self.refresh_math_session();
         self.touch();

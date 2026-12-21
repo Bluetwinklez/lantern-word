@@ -5,6 +5,7 @@
 //! out again or thrown away, so a host may switch documents as often as it likes.
 
 use std::borrow::Cow;
+use std::collections::VecDeque;
 use std::ffi::OsStr;
 use std::path::{Path as FsPath, PathBuf};
 use std::sync::Arc;
@@ -58,7 +59,7 @@ pub struct DocState {
     pub(super) new_header_parts: Vec<u32>,
     pub(super) hf_return: Option<Selection>,
     pub(super) hf_section: Option<usize>,
-    pub(super) history: Vec<Arc<Undo>>,
+    pub(super) history: VecDeque<Arc<Undo>>,
     pub(super) undo_evicted: u64,
     pub(super) redo: Vec<Arc<Undo>>,
     pub(super) typing_open: bool,
@@ -118,7 +119,7 @@ impl DocState {
             new_header_parts: Vec::new(),
             hf_return: None,
             hf_section: None,
-            history: Vec::new(),
+            history: VecDeque::new(),
             undo_evicted: 0,
             redo: Vec::new(),
             typing_open: false,
