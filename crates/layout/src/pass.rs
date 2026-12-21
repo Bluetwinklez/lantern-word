@@ -1442,7 +1442,17 @@ impl ProgressiveLayout {
                     if !state.mode.web && !pb.pages.is_empty() {
                         let cur_page = pb.pages.len() - 1;
                         if self.checkpoints.last().is_none_or(|c| c.page_idx < cur_page) {
-                            self.checkpoints.push(capture_checkpoint(&state, &pb, &ctx, from.as_ref(), cur_page));
+                            self.checkpoints.push(capture_checkpoint(&CheckpointView {
+                                si: state.si,
+                                block: state.block,
+                                section_started: state.section_started,
+                                section_last: state.section_last,
+                                section_balance: state.section_balance,
+                                section_body_top: state.section_body_top,
+                                prev_turn: state.prev_turn,
+                                endnotes: &state.endnotes,
+                                boxes_discarded: state.boxes_discarded,
+                            }, &pb, &ctx, from.as_ref(), cur_page));
                         }
                     }
                     let before = state.section_balance.then(|| (pb.pages.len(), Snap::take(&mut pb, &ctx)));
@@ -1780,8 +1790,20 @@ fn clone_snap(s: &Snap<'_>) -> SavedSnap {
     }
 }
 
+struct CheckpointView<'a> {
+    si: usize,
+    block: usize,
+    section_started: bool,
+    section_last: usize,
+    section_balance: bool,
+    section_body_top: f32,
+    prev_turn: TextDirection,
+    endnotes: &'a VecDeque<(u32, usize)>,
+    boxes_discarded: usize,
+}
+
 fn capture_checkpoint(
-    state: &PassState,
+    state: &CheckpointView<'_>,
     pb: &PageBuilder<'_>,
     ctx: &Ctx<'_>,
     from: Option<&(usize, Snap<'_>)>,
@@ -1821,7 +1843,7 @@ fn capture_checkpoint(
         pct_base: ctx.pct_base,
         joined: ctx.joined,
         mirror: ctx.mirror,
-        pin: ctx.pin,
+        pin: ctx.pin.clone(),
         floats_above: ctx.floats_above.clone(),
         header_repeats: ctx.header_repeats,
     }
@@ -1877,7 +1899,7 @@ fn try_resume(doc: &Document, cache: &mut LayoutCache, opts: &LayoutOptions) -> 
         return None;
     }
     let sections = doc.sections();
-    if sections.len() != inc.sections.len() || sections.iter().zip(inc.sections.iter()).any(|((_, a), b)| *a != *b) {
+    if sections.len() != inc.sections.len() || sections.iter().zip(inc.sections.iter()).any(|((_, a), b)| **a != *b) {
         return None;
     }
 
@@ -1910,7 +1932,7 @@ fn try_resume(doc: &Document, cache: &mut LayoutCache, opts: &LayoutOptions) -> 
         let keep = match &**b {
             Block::Para(p) => {
                 let rp = doc.styles.resolve_para(&p.props);
-                rp.keep_with_next || p.props.borders.is_some() || rp.borders.is_some() || p.section.is_some()
+                rp.keep_next || p.props.borders.is_some() || rp.borders.is_some() || p.section.is_some()
             }
             Block::Table(_) => false,
         };

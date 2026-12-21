@@ -134,6 +134,7 @@ struct WrapAreas<'a> {
 /// Word's picture watermark in a header that starts with a table), drawn behind the header's
 /// text (`behind`) or in front, in page coordinates. Once each (`seen`): a cell may be laid out
 /// more than once.
+#[derive(Clone)]
 pub(crate) struct Pin {
     pub(crate) story: StoryRef,
     pub(crate) sect: SectionProps,
