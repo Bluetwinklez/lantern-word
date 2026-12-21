@@ -347,7 +347,10 @@ fn read_bytes(name: &str, bytes: &[u8], password: Option<&str>, page: &lantern_w
         "txt" | "text" => lantern_word_formats::txt::import_on(bytes, page),
         "json" => return read_native_json(name, bytes).map(|doc| (doc, false)).map_err(CmdError::Failed),
         other => match crate::io_ext::open(other, bytes, page) {
-            Some(r) => r.map_err(CmdError::Failed)?,
+            Some(r) => r.map_err(|e| match damaged_package_detail(other, &e) {
+                Some(detail) => ErrorCode::CannotOpenDocument { name: name.into(), detail }.into(),
+                None => CmdError::Failed(e),
+            })?,
             None => return open_by_content(name, other, bytes, password, page),
         },
     };
@@ -507,6 +510,18 @@ fn looks_like_web_page(bytes: &[u8]) -> bool {
     tag("<!doctype html") || tag("<html")
 }
 
+/// A short, plain reason for a zip-level failure while opening a `.docx`-family file (an empty,
+/// truncated or non-zip file): the reader's own text names zip internals, not the file (L12).
+/// `None` for any other error, which is shown as it is.
+fn damaged_package_detail(ext: &str, err: &str) -> Option<String> {
+    if !matches!(ext, "docx" | "docm" | "dotx" | "dotm") {
+        return None;
+    }
+    let lower = err.to_ascii_lowercase();
+    (lower.contains("zip") || lower.contains("eocd") || lower.contains("archive"))
+        .then(|| format!("the file is damaged or not a .{ext} document"))
+}
+
 /// A file whose extension names no format Lantern Word knows (`.m3u`, `.log`, `.ini`, none…),
 /// opened by what it holds, as Word does: a Word document or RTF file by its signature, a Word
 /// XML Document by its root element, a web page under a Word or RTF name as one
@@ -522,7 +537,15 @@ fn open_by_content(
     let (mut doc, encrypted) = if bytes.starts_with(OLE_SIG) && lantern_word_docx::is_encrypted(bytes) {
         (read_docx(bytes, password).map_err(|e| CmdError::Failed(e.to_string()))?, true)
     } else if bytes.starts_with(ZIP_SIG) {
-        let doc = read_docx(bytes, None).map_err(|e| ErrorCode::CannotOpenDocument { name: name.into(), detail: e.to_string() })?;
+        let doc = read_docx(bytes, None).map_err(|e| {
+            let e = e.to_string();
+            let detail = if ext == "epub" {
+                "EPUB books can be saved but not opened".to_string()
+            } else {
+                damaged_package_detail(ext, &e).unwrap_or(e)
+            };
+            ErrorCode::CannotOpenDocument { name: name.into(), detail }
+        })?;
         (doc, false)
     } else if bytes.starts_with(OLE_SIG) {
         open_binary_doc(bytes, password).map_err(|e| {

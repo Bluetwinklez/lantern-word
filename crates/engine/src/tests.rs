@@ -8433,6 +8433,19 @@ fn mailings_results_are_new_untitled_documents() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// L11, L12: an EPUB is saved but not opened, and a damaged `.docx` says so plainly.
+#[test]
+fn open_errors_for_epub_and_damaged_packages_are_plain() {
+    let epub = crate::io::save_bytes("book.epub", &lantern_word_doc::Document::from_text("Hello")).unwrap();
+    let err = crate::io::open_bytes("book.epub", &epub).unwrap_err();
+    assert!(err.contains("book.epub") && err.contains("EPUB books can be saved but not opened"), "{err}");
+    for bytes in [&b""[..], &b"this is not a zip file at all"[..]] {
+        let err = crate::io::open_bytes("garbage.docx", bytes).unwrap_err();
+        assert!(err.contains("garbage.docx") && err.contains("damaged"), "{err}");
+        assert!(!err.contains("EOCD"), "{err}");
+    }
+}
+
 /// L7: saving the document's own `.txt` file drops formatting; the first save says so, once.
 #[cfg(not(target_arch = "wasm32"))]
 #[test]
