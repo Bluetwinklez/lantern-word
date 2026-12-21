@@ -479,7 +479,6 @@ impl Session {
         Ok(())
     }
 
-    /// Take parked document `id` out of the session; false when it isn't parked here.
     /// A closed document's embedded fonts leave the font database, unless another open document
     /// embeds the same family.
     fn release_embedded_fonts_of(&self, closed: &DocState) {
@@ -487,6 +486,7 @@ impl Session {
         crate::io::release_embedded_fonts(&closed.doc, &open);
     }
 
+    /// Take parked document `id` out of the session; false when it isn't parked here.
     fn remove_parked(&mut self, id: u64) -> bool {
         let Some(at) = self.others.iter().position(|d| d.document_id == id) else { return false };
         let d = self.others.swap_remove(at);

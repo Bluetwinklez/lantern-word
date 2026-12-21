@@ -392,7 +392,7 @@ fn a_stored_user_font_keeps_priority_over_an_early_document_font() {
 fn closing_a_document_releases_only_its_own_embedded_faces() {
     let db = FontDb::with_faces(Some(Vec::new()), Vec::new(), false);
     let bytes = renamed("SourceSans3-Regular.ttf", FAMILY);
-    assert_eq!(db.add_font(bytes.clone()), 1);
+    assert_eq!(db.add_font(bytes), 1);
     let again = renamed("SourceSans3-Bold.ttf", "Embedfont San");
     assert_eq!(db.add_document_fonts(vec![(again, "Embedfont San".to_string())]), 1);
     assert!(db.is_loaded("Embedfont San"));
