@@ -101,6 +101,7 @@ impl Endpoint {
             return Err(Failure::Service);
         }
         let uri = crate::https::destination(&self.url).filter(|uri| uri.path() != "/").ok_or(Failure::Address)?;
+        crate::https::warn_if_private(&uri);
         let language = self.language.trim();
         if language.is_empty() || !language.split('-').all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_alphanumeric())) {
             return Err(Failure::Language);

@@ -153,6 +153,7 @@ impl WebDav {
             return Err(Failure::Offline);
         }
         let target = Target { document: session.document_id(), uri: destination(&self.url)? };
+        crate::https::warn_if_private(&target.uri);
         let tag = self.receipt.as_ref().filter(|receipt| receipt.target == target).and_then(|receipt| receipt.tag.clone());
         let password = std::mem::take(&mut self.password);
         let auth = credentials(&self.username, &password)?;
