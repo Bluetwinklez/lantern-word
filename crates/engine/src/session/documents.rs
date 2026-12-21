@@ -480,11 +480,19 @@ impl Session {
     }
 
     /// Take parked document `id` out of the session; false when it isn't parked here.
+    /// A closed document's embedded fonts leave the font database, unless another open document
+    /// embeds the same family.
+    fn release_embedded_fonts_of(&self, closed: &DocState) {
+        let open: Vec<&Document> = std::iter::once(&self.doc).chain(self.others.iter().map(|d| &d.doc)).collect();
+        crate::io::release_embedded_fonts(&closed.doc, &open);
+    }
+
     fn remove_parked(&mut self, id: u64) -> bool {
         let Some(at) = self.others.iter().position(|d| d.document_id == id) else { return false };
         let d = self.others.swap_remove(at);
         self.order.retain(|d| *d != id);
         self.forget_recovery_copy(&d);
+        self.release_embedded_fonts_of(&d);
         true
     }
 
@@ -666,6 +674,7 @@ impl Session {
                 self.order = vec![fresh.document_id];
                 self.swap_doc(&mut fresh);
                 self.forget_recovery_copy(&fresh);
+                self.release_embedded_fonts_of(&fresh);
             }
         }
         self.stop_reading_elsewhere();

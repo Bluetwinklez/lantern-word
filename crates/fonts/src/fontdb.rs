@@ -110,6 +110,9 @@ pub struct FontDb {
     user: RwLock<user::UserFonts>,
     /// Bumped when fonts available to callers change ([`FontDb::generation`]).
     generation: AtomicU64,
+    /// Ids of the faces a document embedded ([`FontDb::add_document_fonts`]); only these can be
+    /// taken out again when the document closes ([`FontDb::release_document_fonts`]).
+    document_faces: Mutex<std::collections::HashSet<u32>>,
     /// The folders the system font scan reads. `None` discovers the desktop folders at scan time.
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     font_dirs: Option<Vec<std::path::PathBuf>>,
@@ -202,6 +205,7 @@ impl FontDb {
             catalog: RwLock::new(Vec::new()),
             user: RwLock::new(user::UserFonts::default()),
             generation: AtomicU64::new(0),
+            document_faces: Mutex::new(std::collections::HashSet::new()),
             font_dirs,
             #[cfg(not(target_arch = "wasm32"))]
             cataloged: std::sync::OnceLock::new(),

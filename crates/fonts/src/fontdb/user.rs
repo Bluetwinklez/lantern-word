@@ -492,11 +492,32 @@ impl FontDb {
     /// many faces were added.
     pub fn add_document_fonts(&self, files: Vec<(Vec<u8>, String)>) -> usize {
         let files = within_font_budget(files, MAX_DOCUMENT_FONT_BYTES);
-        let added = self.add_fonts(files.into_iter().map(|(data, name)| (data, Some(name))).collect());
+        let ids = self.add_fonts_ids(files.into_iter().map(|(data, name)| (data, Some(name))).collect());
+        let added = ids.len();
         if added > 0 {
+            self.document_faces.lock().unwrap_or_else(std::sync::PoisonError::into_inner).extend(ids);
             self.fonts_changed();
         }
         added
+    }
+
+    /// Take back the faces a closed document embedded: those among the document fonts
+    /// ([`FontDb::add_document_fonts`]) that go by one of `families`. Installed, bundled and user
+    /// fonts of the same name stay. The caller names only families that no other open document
+    /// embeds. Returns how many faces were removed.
+    pub fn release_document_fonts(&self, families: &[&str]) -> usize {
+        let ids: Vec<u32> = {
+            let mine = self.document_faces.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            let faces = self.read_faces();
+            faces.iter().filter(|f| mine.contains(&f.id) && families.iter().any(|name| f.named(name))).map(|f| f.id).collect()
+        };
+        if ids.is_empty() {
+            return 0;
+        }
+        self.faces.write().unwrap_or_else(std::sync::PoisonError::into_inner).retain(|f| !ids.contains(&f.id));
+        self.document_faces.lock().unwrap_or_else(std::sync::PoisonError::into_inner).retain(|id| !ids.contains(id));
+        self.fonts_changed();
+        ids.len()
     }
 
     /// Remove document fonts added for `families`: their faces leave the font list

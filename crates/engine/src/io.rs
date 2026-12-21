@@ -278,6 +278,23 @@ pub(crate) fn register_embedded_fonts(files: Vec<(Vec<u8>, String)>) {
     }
 }
 
+/// Take the fonts a closed document embedded out of the font database again, so a long session
+/// that opens many documents does not keep every embedded face. A family another open document
+/// embeds as well stays; installed and bundled fonts of the same name are never touched.
+pub(crate) fn release_embedded_fonts(closed: &Document, still_open: &[&Document]) {
+    let names = |doc: &Document| -> Vec<String> { lantern_word_docx::embedded_fonts(doc).into_iter().map(|f| f.name).collect() };
+    let closed_names = names(closed);
+    if closed_names.is_empty() {
+        return;
+    }
+    let kept: Vec<String> = still_open.iter().flat_map(|d| names(*d)).collect();
+    let gone: Vec<&str> =
+        closed_names.iter().map(String::as_str).filter(|n| !kept.iter().any(|k| k.eq_ignore_ascii_case(n))).collect();
+    if !gone.is_empty() {
+        lantern_word_fonts::FontDb::global().release_document_fonts(&gone);
+    }
+}
+
 enum NativeHeader<'a> {
     Current(&'a [u8]),
     NewerVersion(Option<u64>),
