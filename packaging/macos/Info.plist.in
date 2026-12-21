@@ -115,8 +115,6 @@
         <string>net.daringfireball.markdown</string>
         <string>public.html</string>
         <string>public.plain-text</string>
-        <!-- Finder uses the final extension of .wcraft.json. -->
-        <string>public.json</string>
       </array>
     </dict>
   </array>
