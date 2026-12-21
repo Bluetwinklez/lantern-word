@@ -1,0 +1,139 @@
+error[E0277]: the trait bound `ctx::Pin: Clone` is not satisfied
+    --> crates\layout\src\pass.rs:1244:5
+     |
+1216 | #[derive(Clone)]
+     |          ----- in this derive macro expansion
+...
+1244 |     pin: Option<super::ctx::Pin>,
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `Clone` is not implemented for `ctx::Pin`
+     |
+     = note: required for `std::option::Option<ctx::Pin>` to implement `Clone`
+help: consider annotating `ctx::Pin` with `#[derive(Clone)]`
+    -->  crates\layout\src\ctx.rs:137:1
+     |
+--
+error[E0277]: can't compare `&SectionProps` with `SectionProps`
+    --> crates\layout\src\pass.rs:1880:110
+     |
+1880 |     if sections.len() != inc.sections.len() || sections.iter().zip(inc.sections.iter()).any(|((_, a), b)| *a != *b) {
+     |                                                                                                              ^^ no implementation for `&SectionProps == SectionProps`
+     |
+     = help: the trait `PartialEq<SectionProps>` is not implemented for `&SectionProps`
+help: consider dereferencing here
+     |
+1880 |     if sections.len() != inc.sections.len() || sections.iter().zip(inc.sections.iter()).any(|((_, a), b)| **a != *b) {
+     |                                                                                                           +
+
+error[E0609]: no field `keep_with_next` on type `ResolvedPara`
+    --> crates\layout\src\pass.rs:1913:20
+     |
+1913 |                 rp.keep_with_next || p.props.borders.is_some() || rp.borders.is_some() || p.section.is_some()
+     |                    ^^^^^^^^^^^^^^ unknown field
+     |
+     = note: available fields are: `style`, `align`, `indent_left`, `indent_right`, `indent_first` ... and 34 others
+
+error[E0382]: borrow of partially moved value: `state`
+    --> crates\layout\src\pass.rs:1445:70
+     |
+1402 |             let mut pb = state.builder.into_pb(pb_sect, &self.early);
+     |                                        ----------------------------- `state.builder` partially moved due to this method call
+...
+1445 |                             self.checkpoints.push(capture_checkpoint(&state, &pb, &ctx, from.as_ref(), cur_page));
+     |                                                                      ^^^^^^ value borrowed here after partial move
+     |
+note: `pass::SavedBuilder::into_pb` takes ownership of the receiver `self`, which moves `state.builder`
+    --> crates\layout\src\pass.rs:1011:20
+     |
+1011 |     fn into_pb<'p>(self, sect: &'p SectionProps, early: &'p EarlyFloats) -> PageBuilder<'p> {
+--
+error[E0507]: cannot move out of `ctx.pin` which is behind a shared reference
+    --> crates\layout\src\pass.rs:1824:14
+     |
+1824 |         pin: ctx.pin,
+     |              ^^^^^^^ move occurs because `ctx.pin` has type `std::option::Option<ctx::Pin>`, which does not implement the `Copy` trait
+     |
+note: if `ctx::Pin` implemented `Clone`, you could clone the value
+    --> crates\layout\src\ctx.rs:137:1
+     |
+ 137 | pub(crate) struct Pin {
+     | ^^^^^^^^^^^^^^^^^^^^^ consider implementing `Clone` for this type
+     |
+    ::: crates\layout\src\pass.rs:1824:14
+--
+error: could not compile `lantern-word-layout` (lib) due to 5 previous errors
+^[[31;1mException: ^[[0mD:\a\lantern-word\lantern-word\packaging\windows\package.ps1:41^[[0m
+^[[31;1m^[[0m^[[36;1mLine |^[[0m
+^[[31;1m^[[0m^[[36;1m^[[36;1m  41 | ^[[0m … EXITCODE -ne 0) { ^[[36;1mthrow "$What failed with exit code $LASTEXITCODE"^[[0m }^[[0m
+^[[31;1m^[[0m^[[36;1m^[[36;1m^[[0m^[[36;1m^[[0m^[[36;1m     | ^[[31;1m                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^[[0m
+^[[31;1m^[[0m^[[36;1m^[[36;1m^[[0m^[[36;1m^[[0m^[[36;1m^[[31;1m^[[31;1m^[[36;1m     | ^[[31;1mcargo build (x86_64-pc-windows-msvc) failed with exit code 101^[[0m
+##[error]Process completed with exit code 1.
+6Z ##[group]Run cargo test --workspace --exclude xtask --exclude lantern-word-web --no-fail-fast -- --skip token_from_env_then_token_file --skip a_lazy_remote_serves_once_the_app_opens
+^[[36;1mcargo test --workspace --exclude xtask --exclude lantern-word-web --no-fail-fast -- --skip token_from_env_then_token_file --skip a_lazy_remote_serves_once_the_app_opens^[[0m
+shell: C:\Program Files\PowerShell\7\pwsh.EXE -command ". '{0}'"
+env:
+  CARGO_NET_GIT_FETCH_WITH_CLI: true
+--
+error[E0277]: the trait bound `ctx::Pin: Clone` is not satisfied
+    --> crates\layout\src\pass.rs:1244:5
+     |
+1216 | #[derive(Clone)]
+     |          ----- in this derive macro expansion
+...
+1244 |     pin: Option<super::ctx::Pin>,
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `Clone` is not implemented for `ctx::Pin`
+     |
+     = note: required for `std::option::Option<ctx::Pin>` to implement `Clone`
+help: consider annotating `ctx::Pin` with `#[derive(Clone)]`
+    -->  crates\layout\src\ctx.rs:137:1
+     |
+--
+error[E0277]: can't compare `&SectionProps` with `SectionProps`
+    --> crates\layout\src\pass.rs:1880:110
+     |
+1880 |     if sections.len() != inc.sections.len() || sections.iter().zip(inc.sections.iter()).any(|((_, a), b)| *a != *b) {
+     |                                                                                                              ^^ no implementation for `&SectionProps == SectionProps`
+     |
+     = help: the trait `PartialEq<SectionProps>` is not implemented for `&SectionProps`
+help: consider dereferencing here
+     |
+1880 |     if sections.len() != inc.sections.len() || sections.iter().zip(inc.sections.iter()).any(|((_, a), b)| **a != *b) {
+     |                                                                                                           +
+
+error[E0609]: no field `keep_with_next` on type `ResolvedPara`
+    --> crates\layout\src\pass.rs:1913:20
+     |
+1913 |                 rp.keep_with_next || p.props.borders.is_some() || rp.borders.is_some() || p.section.is_some()
+     |                    ^^^^^^^^^^^^^^ unknown field
+     |
+     = note: available fields are: `style`, `align`, `indent_left`, `indent_right`, `indent_first` ... and 34 others
+
+error[E0382]: borrow of partially moved value: `state`
+    --> crates\layout\src\pass.rs:1445:70
+     |
+1402 |             let mut pb = state.builder.into_pb(pb_sect, &self.early);
+     |                                        ----------------------------- `state.builder` partially moved due to this method call
+...
+1445 |                             self.checkpoints.push(capture_checkpoint(&state, &pb, &ctx, from.as_ref(), cur_page));
+     |                                                                      ^^^^^^ value borrowed here after partial move
+     |
+note: `pass::SavedBuilder::into_pb` takes ownership of the receiver `self`, which moves `state.builder`
+    --> crates\layout\src\pass.rs:1011:20
+     |
+1011 |     fn into_pb<'p>(self, sect: &'p SectionProps, early: &'p EarlyFloats) -> PageBuilder<'p> {
+--
+error[E0507]: cannot move out of `ctx.pin` which is behind a shared reference
+    --> crates\layout\src\pass.rs:1824:14
+     |
+1824 |         pin: ctx.pin,
+     |              ^^^^^^^ move occurs because `ctx.pin` has type `std::option::Option<ctx::Pin>`, which does not implement the `Copy` trait
+     |
+note: if `ctx::Pin` implemented `Clone`, you could clone the value
+    --> crates\layout\src\ctx.rs:137:1
+     |
+ 137 | pub(crate) struct Pin {
+     | ^^^^^^^^^^^^^^^^^^^^^ consider implementing `Clone` for this type
+     |
+    ::: crates\layout\src\pass.rs:1824:14
+--
+error: could not compile `lantern-word-layout` (lib) due to 5 previous errors
+##[error]Process completed with exit code 1.

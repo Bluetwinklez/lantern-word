@@ -2941,7 +2941,7 @@ fn custom_properties_hint_does_not_run_under_the_buttons() {
     let mut h = app_harness(app_with("Lanterns"));
     h.state_mut().run("ui.dialog", json!({"name": "customProperties"})).unwrap();
     h.run_steps(6);
-    let hint = h.get_by_label_contains("Text properties only").rect();
+    let hint = h.get_by_label_contains("Only text properties can be added here").rect();
     let cancel = h.get_by_role_and_label(Role::Button, "Cancel").rect();
     let value = h.get_by_role_and_label(Role::TextInput, "Value:").rect();
     assert!(!hint.intersects(cancel) && !value.intersects(cancel), "the hint {hint:?} or Value {value:?} overlaps Cancel {cancel:?}");

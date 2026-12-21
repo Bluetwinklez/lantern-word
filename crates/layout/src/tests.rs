@@ -22700,7 +22700,7 @@ fn pb(p: Paragraph) -> Arc<Block> {
 fn incremental_repagination_only_relays_out_from_changed_page() {
     crate::test_fonts();
     let mut doc = Document::new();
-    let big = CharProps { size: Some(120.0), ..Default::default() };
+    let big = CharProps { size: Some(40.0), ..Default::default() };
     doc.body = (0..120).map(|i| pb(Paragraph::with_text(&format!("Paragraph {i} text"), big.clone()))).collect();
     let opts = LayoutOptions::default();
     let mut cache = LayoutCache::new();

@@ -3356,7 +3356,16 @@ fn native_ink_copies_have_independent_parts_and_current_frames() {
 #[test]
 fn native_ink_markup_limit_does_not_write_a_dangling_reference() {
     let mut files = unzip(&ink_docx(false, false));
-    let body = text(&files, "word/document.xml").replace("<a:graphicData ", &format!(r#"<a:graphicData padding="{}" "#, "x".repeat(1024 * 1024 + 1)));
+    // Letters from a small generator: a run of one letter would trip the open guard's compression
+    // ratio limit before the markup limit under test is reached.
+    let mut seed = 12345u32;
+    let padding: String = (0..1024 * 1024 + 1)
+        .map(|_| {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            char::from(b'a' + ((seed >> 24) % 26) as u8)
+        })
+        .collect();
+    let body = text(&files, "word/document.xml").replace("<a:graphicData ", &format!(r#"<a:graphicData padding="{padding}" "#));
     files.insert("word/document.xml".into(), body.into_bytes());
     let entries: Vec<_> = files.iter().map(|(name, bytes)| (name.as_str(), bytes.as_slice())).collect();
     let d = lantern_word_docx::read(&zip(&entries)).unwrap();

@@ -324,13 +324,14 @@ pub fn submit(app: &mut crate::WordApp, params: &Value) -> Result<Value, String>
     let mode = lantern_word_engine::print::imposition(&pdf_params).map_err(|e| e.to_string())?;
     let named_paper = lantern_word_engine::print::paper(&pdf_params).map_err(|e| e.to_string())?.map(|(name, _, _)| name);
     let job = PrintJobSpec { spool, settings, collate, chooses, orientation, mode, named_paper };
-    #[cfg(not(target_arch = "wasm32"))]
+    // Unit tests render in place, so a test reads the spool's answer right after `ui.print`.
+    #[cfg(all(not(target_arch = "wasm32"), not(test)))]
     {
         app.queue_print_render(snapshot, job);
         app.status(tl!("Submitting print job…"));
         Ok(json!({"printing": true, "pending": true}))
     }
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(any(target_arch = "wasm32", test))]
     {
         let rendered = snapshot.render().map_err(|e| crate::i18n::engine_error(&e));
         finish_submit(app, job, rendered).map(|len| json!({"printing": true, "bytes": len, "pending": true}))

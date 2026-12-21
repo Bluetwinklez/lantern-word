@@ -464,7 +464,8 @@ fn hostile_glossaries_never_panic() {
         "<w:tbl><w:tr><w:tc>".repeat(400),
         "</w:tc></w:tr></w:tbl>".repeat(400)
     );
-    let _ = read(one(glossary_xml(&deep)));
+    // Deeper than the open guard allows (256 levels): refused with an error, never a panic.
+    let _ = lantern_word_docx::read(&one(glossary_xml(&deep)));
     // Not a glossary at all, or a wrong content type: nothing read.
     let doc = read(one(format!(r#"<w:document xmlns:w="{W}"><w:body><w:p><w:r><w:t>x</w:t></w:r></w:p></w:body></w:document>"#)));
     assert!(doc.glossary.is_empty());

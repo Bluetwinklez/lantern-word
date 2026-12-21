@@ -600,6 +600,8 @@ mod tests {
         // What `watch_fonts` records when a font is added: not the shared database itself, which
         // tests running alongside change.
         app.font_generation = app.font_generation.wrapping_add(1);
+        // ...and what `watch_fonts` does then: drop the session's cached layouts.
+        app.session.relayout();
         let after = layout_of(&app, &mut cache);
         assert!(!Arc::ptr_eq(&before, &after), "laid out again with the new fonts");
         assert!(Arc::ptr_eq(&after, &layout_of(&app, &mut cache)), "and kept while the fonts stay");

@@ -409,20 +409,20 @@ mod tests {
         assert!(!packs::valid_locale("sr--latn") && !packs::valid_locale("-x") && !packs::valid_locale("x/y"));
     }
 
-    /// An install or a removal in one window proofs every open document again, parked ones too:
-    /// their layouts are keyed on the dictionaries' generation, not only their own revision.
+    /// An install or a removal in one window proofs every open document again, parked ones too.
+    /// Proofing marks are no longer part of the layout (B2-WORD-16): the layout of a document
+    /// without automatic hyphenation stays as it is, and the canvas proofs on its own.
     #[test]
-    fn installing_proofs_parked_documents_again() {
+    fn installing_does_not_lay_parked_documents_out_again() {
         with_backend(FixedBackend::sample(), |s, b| {
             let mut parked = Session::new(crate::sample::sample_document());
             let before = parked.layout();
             assert!(std::sync::Arc::ptr_eq(&before, &parked.layout()), "unchanged: the same layout");
             b.network.store(true, Ordering::Relaxed);
             s.run("proof.installPack", &json!({"locale": "pl"})).unwrap();
-            assert!(!std::sync::Arc::ptr_eq(&before, &parked.layout()), "the parked document is laid out (and proofed) again");
-            let after = parked.layout();
+            assert!(std::sync::Arc::ptr_eq(&before, &parked.layout()), "proofing is off the layout path");
             s.run("proof.removePack", &json!({"locale": "pl"})).unwrap();
-            assert!(!std::sync::Arc::ptr_eq(&after, &parked.layout()));
+            assert!(std::sync::Arc::ptr_eq(&before, &parked.layout()));
         });
     }
 

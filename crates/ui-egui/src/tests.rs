@@ -2655,12 +2655,12 @@ fn a_save_that_drops_content_does_not_continue() {
 /// the prompt and the leave-page guard let it go.
 #[test]
 fn web_downloads_that_drop_content_leave_the_document_unsaved() {
-    for name in ["novel.png", "novel.txt", "novel.md"] {
+    for name in ["novel.png", "novel.txt", "novel.md", "novel.odt", "novel.rtf"] {
         let (mut a, _saves) = web_picker_app();
         a.execute("file.saveAs", json!({"path": name})).unwrap();
         assert!(a.session.dirty, "{name}");
     }
-    for name in ["novel.lword", "novel.docx", "novel.docm", "novel.DOTX", "novel.dotm", "novel.odt", "novel.rtf"] {
+    for name in ["novel.lword", "novel.docx", "novel.docm", "novel.DOTX", "novel.dotm"] {
         let (mut a, _saves) = web_picker_app();
         a.execute("file.saveAs", json!({"path": name})).unwrap();
         assert!(!a.session.dirty, "{name}");
@@ -2718,7 +2718,7 @@ fn host_open(a: &mut WordApp, name: &str) {
 #[test]
 fn host_saves_go_back_to_the_opened_file() {
     let (mut a, got) = host_app(false);
-    host_open(&mut a, "report.odt");
+    host_open(&mut a, "report.docx");
     a.execute("file.save", json!({})).unwrap();
     assert!(!a.session.dirty);
     a.run("text.insert", json!({"text": "More "})).unwrap();
@@ -2730,7 +2730,7 @@ fn host_saves_go_back_to_the_opened_file() {
     a.execute("file.save", json!({})).unwrap();
     let got = got.borrow();
     let calls: Vec<(&str, bool)> = got.iter().map(|(n, s, _)| (n.as_str(), *s)).collect();
-    assert_eq!(calls, [("report.odt", false), ("report copy.docx", true), ("report copy.docx", false)]);
+    assert_eq!(calls, [("report.docx", false), ("report copy.docx", true), ("report copy.docx", false)]);
     assert!(got.iter().all(|(_, _, len)| *len > 0));
 }
 

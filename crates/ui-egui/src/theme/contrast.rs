@@ -137,12 +137,14 @@ mod tests {
     fn focus_ring_uses_both_strokes_on_the_focused_control() {
         let ctx = Context::default();
         let mut target = egui::Rect::NOTHING;
-        let output = ctx.run_ui(egui::RawInput { focused: true, ..Default::default() }, |ui| {
+        let mut output = ctx.run_ui(egui::RawInput { focused: true, ..Default::default() }, |ui| {
             let button = ui.button("Target");
             target = button.interact_rect;
             button.request_focus();
             paint_focus_ring(ui.ctx(), false);
         });
+        // egui panics if a frame's texture changes are dropped unapplied.
+        output.textures_delta.clear();
         let [outer, inner] = focus_strokes(false);
         for (expected_rect, expected_stroke) in [(target, outer), (target.shrink(outer.width), inner)] {
             assert!(output.shapes.iter().any(|shape| {

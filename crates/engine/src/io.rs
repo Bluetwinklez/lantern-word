@@ -348,7 +348,7 @@ fn read_bytes(name: &str, bytes: &[u8], password: Option<&str>, page: &lantern_w
         "json" => return read_native_json(name, bytes).map(|doc| (doc, false)).map_err(CmdError::Failed),
         other => match crate::io_ext::open(other, bytes, page) {
             Some(r) => r.map_err(|e| match damaged_package_detail(other, &e) {
-                Some(detail) => ErrorCode::CannotOpenDocument { name: name.into(), detail }.into(),
+                Some(detail) => CmdError::Failed(format!("{name}: {detail}")),
                 None => CmdError::Failed(e),
             })?,
             None => return open_by_content(name, other, bytes, password, page),
