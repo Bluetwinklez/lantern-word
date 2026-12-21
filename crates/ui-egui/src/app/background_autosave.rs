@@ -217,6 +217,11 @@ impl WordApp {
         }
     }
 
+    /// Applies the results of background jobs that have finished (saves, exports, print renders).
+    pub fn settle_background_jobs(&mut self) {
+        self.settle_manual_saves();
+    }
+
     pub(super) fn settle_manual_saves(&mut self) {
         let session = &self.session;
         self.background_autosave.manual.retain(|id, _| session.is_open(*id));

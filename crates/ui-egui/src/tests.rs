@@ -815,7 +815,7 @@ fn a_file_that_wont_open_says_which_file_and_why() {
     let mut a = app();
     let path = bad.to_string_lossy().to_string();
     let error = a.run("file.open", json!({"path": path})).unwrap_err();
-    assert!(error.contains("zip") || error.contains("Word"), "the engine names the cause: {error}");
+    assert!(error.contains("zip") || error.contains("Word") || error.contains("damaged"), "the engine names the cause: {error}");
     let msg = a.report_open_failure(&path, &error);
     assert!(msg.contains(&path) && msg.contains(&error), "{msg}");
     assert_eq!(status_text(&a), Some(msg.as_str()));

@@ -327,8 +327,10 @@ pub fn submit(app: &mut crate::WordApp, params: &Value) -> Result<Value, String>
     // Unit tests render in place, so a test reads the spool's answer right after `ui.print`.
     #[cfg(all(not(target_arch = "wasm32"), not(test)))]
     {
-        app.queue_print_render(snapshot, job);
         app.status(tl!("Submitting print job…"));
+        app.queue_print_render(snapshot, job);
+        // A host whose jobs run in place has the rendering ready: hand it to the spool now.
+        app.settle_background_jobs();
         Ok(json!({"printing": true, "pending": true}))
     }
     #[cfg(any(target_arch = "wasm32", test))]
