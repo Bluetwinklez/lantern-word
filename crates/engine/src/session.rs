@@ -237,6 +237,8 @@ pub struct Session {
     pub read_aloud: crate::speech::ReadAloud,
     /// The file and its stamp a manual save was refused over because another program had changed
     /// it (L6): the same save asked for again goes through. Not part of any document.
+    /// The own file a save was told it drops formatting for (L7), so the note comes once.
+    pub(crate) lossy_save_warned: Option<std::path::PathBuf>,
     pub(crate) changed_on_disk_warned: Option<(std::path::PathBuf, crate::io::FileStamp)>,
     /// Preferences the front end saves between runs.
     pub prefs: Prefs,

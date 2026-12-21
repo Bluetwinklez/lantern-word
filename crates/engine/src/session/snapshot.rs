@@ -165,6 +165,7 @@ impl Session {
             ime_origin: _,
             read_aloud: _,
             changed_on_disk_warned: _,
+            lossy_save_warned: _,
             // The other windows, like `view`: not part of the document or its history.
             windows: _,
             prefs: _,

@@ -182,6 +182,7 @@ impl Session {
             editing_lang: None,
             read_aloud: Default::default(),
             changed_on_disk_warned: None,
+            lossy_save_warned: None,
             windows: Default::default(),
             password,
             #[cfg(not(target_arch = "wasm32"))]

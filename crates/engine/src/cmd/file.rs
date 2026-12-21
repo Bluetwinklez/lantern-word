@@ -660,6 +660,18 @@ impl SavePlan {
             }
             result["copy"] = json!(true);
         } else {
+            // Saving the document's own plain-text, Markdown, HTML or similar file drops the
+            // formatting that format can't hold (#2376, by design): say so once per file (L7).
+            let ext = self.path.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+            let lossless = [crate::io::NATIVE_EXT, "docx", "docm", "dotx", "dotm", "json"].contains(&ext.as_str());
+            if current && !lossless && exact.is_none() && s.path.as_deref() == Some(self.path.as_path()) {
+                let first = s.lossy_save_warned.as_deref() != Some(self.path.as_path());
+                result["lossy"] = json!(true);
+                if first {
+                    result["lossyWarning"] = json!(true);
+                    s.lossy_save_warned = Some(self.path.clone());
+                }
+            }
             if self.adopts_path {
                 s.disk_stamp = Some(stamp);
                 let markdown = super::md_source::is_markdown_file(&self.path);

@@ -8433,6 +8433,27 @@ fn mailings_results_are_new_untitled_documents() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// L7: saving the document's own `.txt` file drops formatting; the first save says so, once.
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn saving_a_text_file_over_itself_warns_once_about_dropped_formatting() {
+    let dir = std::env::temp_dir().join(format!("lantern-word-engine-lossy-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("note.txt");
+    std::fs::write(&path, b"hi").unwrap();
+    let mut s = s();
+    run(&mut s, "file.open", json!({"path": path.to_string_lossy()}));
+    run(&mut s, "text.insert", json!({"text": "x"}));
+    let first = run(&mut s, "file.save", json!({}));
+    assert_eq!(first["lossyWarning"], true);
+    run(&mut s, "text.insert", json!({"text": "y"}));
+    let second = run(&mut s, "file.save", json!({}));
+    assert!(second.get("lossyWarning").is_none(), "{second}");
+    assert_eq!(second["lossy"], true);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// #2376: a note.txt opened and saved stayed unsaved, so closing asked to save it forever. Saving
 /// the document's own file is a save in any format; Save As to plain text elsewhere is a copy.
 #[cfg(not(target_arch = "wasm32"))]
