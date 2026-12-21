@@ -8433,6 +8433,28 @@ fn mailings_results_are_new_untitled_documents() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// B3-WORD-09: a native file whose table grid is shorter than its rows (or has a bad width) opens
+/// with a repaired grid.
+#[test]
+fn a_native_table_with_a_short_or_bad_grid_is_repaired_on_open() {
+    use lantern_word_doc::{Block, Cell, Row, Table};
+    let mut doc = lantern_word_doc::Document::from_text("x");
+    let table = Table {
+        grid: vec![f32::NAN],
+        rows: vec![Row { cells: (0..3).map(|_| Cell::empty()).collect(), ..Default::default() }],
+        ..Default::default()
+    };
+    doc.body.insert(0, std::sync::Arc::new(Block::Table(table)));
+    let mut bytes = crate::io::save_bytes("t.lword", &doc).unwrap();
+    // NaN is not valid JSON: it was written as null, so give the width as a negative number.
+    let text = String::from_utf8(bytes.clone()).unwrap().replace("[null]", "[-5.0]");
+    bytes = text.into_bytes();
+    let back = crate::io::open_bytes("t.lword", &bytes).unwrap();
+    let Block::Table(t) = &*back.body[0] else { panic!("the table is first") };
+    assert_eq!(t.grid.len(), 3);
+    assert!(t.grid.iter().all(|w| w.is_finite() && *w >= 0.0), "{:?}", t.grid);
+}
+
 /// L13: a native file is compact JSON; old pretty-printed files and the legacy `.json` still open.
 #[test]
 fn native_files_are_compact_and_pretty_ones_still_open() {

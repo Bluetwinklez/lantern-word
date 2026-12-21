@@ -362,8 +362,57 @@ fn read_native_json(name: &str, bytes: &[u8]) -> Result<Document, String> {
     let bytes = bytes.strip_prefix(UTF8_BOM).unwrap_or(bytes);
     let mut doc = serde_json::from_slice::<Document>(bytes).map_err(|e| format!("{name}: {e}"))?;
     doc.normalize_runs();
+    repair_tables(&mut doc);
     opened(&mut doc);
     Ok(doc)
+}
+
+/// Brings every table of a document read from native JSON within what the layout and the editing
+/// commands assume: at most [`lantern_word_doc::table::MAX_ROWS`] rows and `MAX_COLS` cells in a
+/// row, finite non-negative grid widths, and a grid at least as wide as the widest row's cells
+/// (a file can say anything; B3-WORD-09).
+fn repair_tables(doc: &mut Document) {
+    let glossary = doc.glossary.iter_mut().map(|e| &mut e.blocks);
+    let stories = std::iter::once(&mut doc.body).chain(doc.parts.values_mut().map(|p| &mut p.blocks)).chain(glossary);
+    for blocks in stories {
+        repair_table_blocks(blocks, 0);
+    }
+}
+
+fn repair_table_blocks(blocks: &mut lantern_word_doc::Blocks, depth: usize) {
+    use lantern_word_doc::Block;
+    use lantern_word_doc::table::{MAX_COLS, MAX_ROWS};
+    // Deeper than any reader or editor builds: left alone (the readers refuse such files anyway).
+    if depth > 64 {
+        return;
+    }
+    for b in blocks.iter_mut() {
+        let Block::Table(_) = &**b else { continue };
+        let Block::Table(t) = std::sync::Arc::make_mut(b) else { continue };
+        t.rows.truncate(MAX_ROWS);
+        for r in &mut t.rows {
+            r.cells.truncate(MAX_COLS);
+            for c in &mut r.cells {
+                repair_table_blocks(&mut c.blocks, depth + 1);
+            }
+        }
+        t.grid.truncate(MAX_COLS);
+        for w in &mut t.grid {
+            if !w.is_finite() || *w < 0.0 {
+                *w = 72.0;
+            }
+        }
+        let need = t
+            .rows
+            .iter()
+            .map(|r| r.first_grid() + r.cells.iter().map(lantern_word_doc::Cell::span).sum::<usize>() + r.grid_after())
+            .max()
+            .unwrap_or(0)
+            .min(MAX_COLS);
+        while t.grid.len() < need {
+            t.grid.push(72.0);
+        }
+    }
 }
 
 /// Read a Word package (decrypted with `password` if it is encrypted), bringing in its
