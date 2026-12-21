@@ -380,6 +380,7 @@ fn read_native_json(name: &str, bytes: &[u8]) -> Result<Document, String> {
     let mut doc = serde_json::from_slice::<Document>(bytes).map_err(|e| format!("{name}: {e}"))?;
     doc.normalize_runs();
     repair_tables(&mut doc);
+    doc.repair_references();
     opened(&mut doc);
     Ok(doc)
 }

@@ -8455,6 +8455,27 @@ fn a_native_table_with_a_short_or_bad_grid_is_repaired_on_open() {
     assert!(t.grid.iter().all(|w| w.is_finite() && *w >= 0.0), "{:?}", t.grid);
 }
 
+/// B3-WORD-09 step 2: style, list and comment-anchor references that point at nothing are dropped
+/// when a native file is opened.
+#[test]
+fn a_native_file_with_dangling_references_is_repaired_on_open() {
+    use lantern_word_doc::props::{CharProps, NumRef};
+    use lantern_word_doc::{Block, InlineObject};
+    let mut doc = lantern_word_doc::Document::from_text("x");
+    let Block::Para(p) = std::sync::Arc::make_mut(&mut doc.body[0]) else { panic!("a paragraph first") };
+    p.props.style = Some("NoSuchStyle".to_string());
+    p.props.numbering = Some(NumRef { num: 4242, level: 0 });
+    p.insert_object(0, InlineObject::CommentStart { id: 77 }, &CharProps::default()).unwrap();
+    p.insert_object(p.text.len(), InlineObject::CommentEnd { id: 77 }, &CharProps::default()).unwrap();
+    let bytes = crate::io::save_bytes("t.lword", &doc).unwrap();
+    let back = crate::io::open_bytes("t.lword", &bytes).unwrap();
+    let Block::Para(p) = &*back.body[0] else { panic!("a paragraph first") };
+    assert_eq!(p.props.style, None);
+    assert_eq!(p.props.numbering, None);
+    assert!(p.objects.is_empty(), "{:?}", p.objects);
+    assert_eq!(p.text, "x");
+}
+
 /// L13: a native file is compact JSON; old pretty-printed files and the legacy `.json` still open.
 #[test]
 fn native_files_are_compact_and_pretty_ones_still_open() {
