@@ -527,3 +527,12 @@ fn a_woff2_collection_font_listing_a_table_twice_is_refused() {
     let file = woff2_collection(3, &[vec![0, 1, 2], vec![0, 1, 2]]);
     assert_ne!(decode_font_file(&file), Err(UserFontError::BadWebFont(BAD_COLLECTION.into())));
 }
+
+/// L19: a document's embedded fonts are taken only up to a total size.
+#[test]
+fn embedded_fonts_stop_at_the_per_document_budget() {
+    let file = |n: usize| (vec![0u8; n], "F".to_string());
+    assert_eq!(within_font_budget(vec![file(10), file(10), file(10)], 25).len(), 2);
+    assert_eq!(within_font_budget(vec![file(30), file(1)], 25).len(), 0);
+    assert_eq!(within_font_budget(vec![file(5)], 25).len(), 1);
+}

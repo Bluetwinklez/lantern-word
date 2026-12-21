@@ -28,6 +28,20 @@ const MAX_DECODED_BYTES: usize = 128 << 20;
 const MAX_FACES_PER_FILE: usize = 256;
 /// Most user fonts at once.
 const MAX_USER_FONTS: usize = 1000;
+/// The most font data one document may embed: files past it are left out (L19).
+const MAX_DOCUMENT_FONT_BYTES: usize = 64 << 20;
+
+/// The leading files of `files` whose data adds up to at most `budget` bytes.
+fn within_font_budget(files: Vec<(Vec<u8>, String)>, budget: usize) -> Vec<(Vec<u8>, String)> {
+    let mut total = 0usize;
+    files
+        .into_iter()
+        .take_while(|(data, _)| {
+            total = total.saturating_add(data.len());
+            total <= budget
+        })
+        .collect()
+}
 /// File extensions [`FontDb::load_user_fonts`] reads (fonts are stored unwrapped).
 const STORED_EXTS: &[&str] = &["ttf", "otf", "ttc", "otc"];
 /// Extensions a font file the user picks or drops may have.
@@ -477,6 +491,7 @@ impl FontDb {
     /// (`___WRD_EMBED_SUB_46`), and the text asks for it by the table's name (#2240). Returns how
     /// many faces were added.
     pub fn add_document_fonts(&self, files: Vec<(Vec<u8>, String)>) -> usize {
+        let files = within_font_budget(files, MAX_DOCUMENT_FONT_BYTES);
         let added = self.add_fonts(files.into_iter().map(|(data, name)| (data, Some(name))).collect());
         if added > 0 {
             self.fonts_changed();

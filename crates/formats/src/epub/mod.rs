@@ -111,7 +111,7 @@ fn image_resource(uri: &str, images: &mut BTreeMap<String, Image>) -> Option<Str
         Some("jpg" | "jpeg") => ("jpg", "image/jpeg"),
         Some("gif") => ("gif", "image/gif"),
         _ => {
-            bytes = picture::encode_png(&picture::decode_memory(&bytes).ok()?).ok()?;
+            bytes = picture::encode_png(&picture::decode(&bytes, lantern_word_geom::MAX_DECODED_BYTES).ok()?).ok()?;
             ("png", "image/png")
         }
     };
