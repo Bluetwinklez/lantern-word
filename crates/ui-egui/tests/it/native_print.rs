@@ -84,7 +84,9 @@ fn app_over(fake: &Arc<Fake>) -> WordApp {
 
 /// An app on `session` whose spool is `fake`.
 fn app_with(session: Session, fake: &Arc<Fake>) -> WordApp {
-    let mut app = WordApp::new(session, Services::default());
+    // Jobs run in place, so a print render is ready when `ui.print` returns.
+    let host = lantern::host::Host::builder(lantern_word_ui_egui::APP).jobs(Arc::new(InlineJobs)).build();
+    let mut app = WordApp::new(session, Services::default()).with_host(Arc::new(host));
     app.services.print = Some(Spool::with_backend(Arc::new(InlineJobs), fake.clone()));
     app
 }
