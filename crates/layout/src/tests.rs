@@ -22692,12 +22692,16 @@ fn finish_counting(mut prog: ProgressiveLayout, doc: &Document, cache: &mut Layo
     (lay, resumed_from, prog.blocks_laid_out())
 }
 
+fn pb(p: Paragraph) -> Arc<Block> {
+    Arc::new(Block::Para(p))
+}
+
 #[test]
 fn incremental_repagination_only_relays_out_from_changed_page() {
     crate::test_fonts();
     let mut doc = Document::new();
     let big = CharProps { size: Some(120.0), ..Default::default() };
-    doc.body = (0..120).map(|i| para_block(Paragraph::with_text(&format!("Paragraph {i} text"), big.clone()))).collect();
+    doc.body = (0..120).map(|i| pb(Paragraph::with_text(&format!("Paragraph {i} text"), big.clone()))).collect();
     let opts = LayoutOptions::default();
     let mut cache = LayoutCache::new();
 
@@ -22712,7 +22716,7 @@ fn incremental_repagination_only_relays_out_from_changed_page() {
 
     if let Some(Block::Para(p)) = doc.body.get_mut(edit_block).map(Arc::make_mut) {
         p.text = format!("Edited paragraph {edit_block}");
-        p.runs = vec![lantern_word_doc::Run::plain(p.text.len())];
+        p.runs = vec![lantern_word_doc::Run { len: p.text.len(), props: Default::default() }];
         p.touch();
     }
 
@@ -22736,7 +22740,7 @@ fn incremental_repagination_equals_cold_layout_on_corpus() {
     // 1. Plain multi-page document: edit, insert, delete, and typing_word changes.
     {
         let mut doc = Document::new();
-        doc.body = (0..90).map(|i| para_block(Paragraph::with_text(&format!("Item {i}"), big.clone()))).collect();
+        doc.body = (0..90).map(|i| pb(Paragraph::with_text(&format!("Item {i}"), big.clone()))).collect();
         let mut opts = LayoutOptions { proofing: true, ..Default::default() };
         let mut cache = LayoutCache::new();
         let initial = layout_incremental(&doc, &mut cache, &opts);
@@ -22745,7 +22749,7 @@ fn incremental_repagination_equals_cold_layout_on_corpus() {
         let b = initial.pages[2].first_block + 1;
         if let Some(Block::Para(p)) = doc.body.get_mut(b).map(Arc::make_mut) {
             p.text = format!("Updated item {b} with extra words");
-            p.runs = vec![lantern_word_doc::Run::plain(p.text.len())];
+            p.runs = vec![lantern_word_doc::Run { len: p.text.len(), props: Default::default() }];
             p.touch();
             opts.typing_word = Some(TypingWord { rev: p.rev, start: 0, end: 7 });
         }
@@ -22755,7 +22759,7 @@ fn incremental_repagination_equals_cold_layout_on_corpus() {
         // Clear typing_word and insert a paragraph on page 3.
         opts.typing_word = None;
         let ins = after_edit.pages[3].first_block + 1;
-        doc.body.insert(ins, para_block(Paragraph::with_text("Inserted paragraph", big.clone())));
+        doc.body.insert(ins, pb(Paragraph::with_text("Inserted paragraph", big.clone())));
         let after_insert = layout_incremental(&doc, &mut cache, &opts);
         assert_layouts_equal(&after_insert, &layout(&doc, &mut LayoutCache::new(), &opts));
 
@@ -22771,7 +22775,7 @@ fn incremental_repagination_equals_cold_layout_on_corpus() {
         doc.settings.mirror_margins = true;
         let hdr_id = doc.add_part(
             lantern_word_doc::PartKind::Header,
-            vec![para_block(Paragraph::with_text("Header", Default::default()))],
+            vec![pb(Paragraph::with_text("Header", Default::default()))],
         );
         let ftr_id = doc.add_part(lantern_word_doc::PartKind::Footer, vec![{
             let mut p = Paragraph::with_text("Page ", Default::default());
@@ -22787,11 +22791,11 @@ fn incremental_repagination_equals_cold_layout_on_corpus() {
                 InlineObject::Field { instr: "NUMPAGES".into(), result: "1".into(), locked: false, dirty: false, code: false, form: String::new() },
                 &Default::default(),
             );
-            para_block(p)
+            pb(p)
         }]);
         doc.last_section.headers.default = Some(hdr_id);
         doc.last_section.footers.default = Some(ftr_id);
-        doc.body = (0..80).map(|i| para_block(Paragraph::with_text(&format!("Sec body {i}"), big.clone()))).collect();
+        doc.body = (0..80).map(|i| pb(Paragraph::with_text(&format!("Sec body {i}"), big.clone()))).collect();
 
         let opts = LayoutOptions::default();
         let mut cache = LayoutCache::new();
@@ -22802,7 +22806,7 @@ fn incremental_repagination_equals_cold_layout_on_corpus() {
         let b = initial.pages[2].first_block + 1;
         if let Some(Block::Para(p)) = doc.body.get_mut(b).map(Arc::make_mut) {
             p.text = format!("Edited sec {b}");
-            p.runs = vec![lantern_word_doc::Run::plain(p.text.len())];
+            p.runs = vec![lantern_word_doc::Run { len: p.text.len(), props: Default::default() }];
             p.touch();
         }
         let same_count = layout_incremental(&doc, &mut cache, &opts);
@@ -22810,7 +22814,7 @@ fn incremental_repagination_equals_cold_layout_on_corpus() {
 
         // Edit that increases page count (NUMPAGES changes).
         for k in 0..10 {
-            doc.body.insert(b + 1 + k, para_block(Paragraph::with_text("Extra page-pushing line", big.clone())));
+            doc.body.insert(b + 1 + k, pb(Paragraph::with_text("Extra page-pushing line", big.clone())));
         }
         let changed_count = layout_incremental(&doc, &mut cache, &opts);
         assert_layouts_equal(&changed_count, &layout(&doc, &mut LayoutCache::new(), &opts));
@@ -22823,9 +22827,9 @@ fn incremental_repagination_equals_cold_layout_on_corpus() {
         for i in 0..60 {
             let mut p = Paragraph::with_text(&format!("Heading {i}"), big.clone());
             if i % 5 == 0 {
-                p.props.keep_with_next = Some(true);
+                p.props.keep_next = Some(true);
             }
-            blocks.push(para_block(p));
+            blocks.push(pb(p));
         }
         doc.body = blocks;
         let opts = LayoutOptions::default();
@@ -22835,8 +22839,8 @@ fn incremental_repagination_equals_cold_layout_on_corpus() {
 
         let b = initial.pages[2].first_block;
         if let Some(Block::Para(p)) = doc.body.get_mut(b).map(Arc::make_mut) {
-            p.text = "Longer paragraph after keep_with_next".into();
-            p.runs = vec![lantern_word_doc::Run::plain(p.text.len())];
+            p.text = "Longer paragraph after keep_next".into();
+            p.runs = vec![lantern_word_doc::Run { len: p.text.len(), props: Default::default() }];
             p.touch();
         }
         let after = layout_incremental(&doc, &mut cache, &opts);
@@ -22846,7 +22850,7 @@ fn incremental_repagination_equals_cold_layout_on_corpus() {
     // 4. Read mode (paginated reflow).
     {
         let mut doc = Document::new();
-        doc.body = (0..80).map(|i| para_block(Paragraph::with_text(&format!("Read {i}"), big.clone()))).collect();
+        doc.body = (0..80).map(|i| pb(Paragraph::with_text(&format!("Read {i}"), big.clone()))).collect();
         let opts = LayoutOptions { view: ViewMode::Read, web_width: 400.0, read_height: 500.0, ..Default::default() };
         let mut cache = LayoutCache::new();
         let initial = layout_incremental(&doc, &mut cache, &opts);
@@ -22855,7 +22859,7 @@ fn incremental_repagination_equals_cold_layout_on_corpus() {
         let b = initial.pages[2].first_block + 1;
         if let Some(Block::Para(p)) = doc.body.get_mut(b).map(Arc::make_mut) {
             p.text = "Edited in read mode".into();
-            p.runs = vec![lantern_word_doc::Run::plain(p.text.len())];
+            p.runs = vec![lantern_word_doc::Run { len: p.text.len(), props: Default::default() }];
             p.touch();
         }
         let after = layout_incremental(&doc, &mut cache, &opts);
