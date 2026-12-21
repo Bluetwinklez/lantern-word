@@ -8433,6 +8433,23 @@ fn mailings_results_are_new_untitled_documents() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// L13: a native file is compact JSON; old pretty-printed files and the legacy `.json` still open.
+#[test]
+fn native_files_are_compact_and_pretty_ones_still_open() {
+    let doc = lantern_word_doc::Document::from_text("One\nTwo");
+    let compact = crate::io::save_bytes("a.lword", &doc).unwrap();
+    let body = compact.iter().position(|&b| b == b'{').unwrap();
+    assert!(!compact[body..].contains(&b'\n'), "compact JSON has no line breaks");
+    let back = crate::io::open_bytes("a.lword", &compact).unwrap();
+    assert_eq!(back.body.len(), doc.body.len());
+    let mut pretty = compact[..body].to_vec();
+    pretty.extend(serde_json::to_vec_pretty(&doc).unwrap());
+    let back = crate::io::open_bytes("old.lword", &pretty).unwrap();
+    assert_eq!(back.body.len(), doc.body.len());
+    let legacy = crate::io::save_bytes("a.json", &doc).unwrap();
+    assert_eq!(crate::io::open_bytes("a.wcraft.json", &legacy).unwrap().body.len(), doc.body.len());
+}
+
 /// L11, L12: an EPUB is saved but not opened, and a damaged `.docx` says so plainly.
 #[test]
 fn open_errors_for_epub_and_damaged_packages_are_plain() {

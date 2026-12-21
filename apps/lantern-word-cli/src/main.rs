@@ -895,7 +895,12 @@ fn run<S: AsRef<OsStr>>(args: &[S]) -> Result<(), Failure> {
                 if Path::new(out).is_dir() {
                     return Err(format!("{out}: is a folder, not a file").into());
                 }
-                if !out.to_ascii_lowercase().ends_with(".png") {
+                // The save below writes these formats and reports their errors: serializing a PDF or a
+                // package here as well would do the work twice (L14). Other names still get the
+                // up-front check, which catches an unsupported extension before anything is written.
+                let lower = out.to_ascii_lowercase();
+                let heavy = [".png", ".pdf", ".docx", ".docm", ".dotx", ".dotm", ".odt", ".ott", ".epub"].iter().any(|e| lower.ends_with(e));
+                if !heavy {
                     lantern_word_engine::io::save_bytes(out, &s.doc).map_err(engine_error)?;
                 }
             }

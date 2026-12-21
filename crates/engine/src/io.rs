@@ -603,7 +603,7 @@ fn encode_bytes(name: &str, doc: &Document, opts: &ExportOptions) -> Result<Vec<
         NATIVE_EXT | "json" => {
             // Keep bare JSON for existing files and callers that explicitly request .json.
             let mut bytes = if ext == NATIVE_EXT { NATIVE_HEADER.to_vec() } else { Vec::new() };
-            serde_json::to_writer_pretty(&mut bytes, doc).map_err(|e| CmdError::Failed(e.to_string()))?;
+            serde_json::to_writer(&mut bytes, doc).map_err(|e| CmdError::Failed(e.to_string()))?;
             Ok(bytes)
         }
         other => match crate::io_ext::save(other, doc, opts) {

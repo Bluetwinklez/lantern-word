@@ -151,8 +151,9 @@ pub fn load_user_dictionary(session: &mut lantern_word_engine::Session, settings
         }
     }
     settings.lock().update(|prefs| {
+        let mut known: std::collections::HashSet<String> = prefs.dictionary.iter().cloned().collect();
         for word in words {
-            if !prefs.dictionary.contains(&word) {
+            if known.insert(word.clone()) {
                 prefs.dictionary.push(word);
             }
         }
