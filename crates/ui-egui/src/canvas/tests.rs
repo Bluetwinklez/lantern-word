@@ -461,6 +461,47 @@ fn multi_click_drag_extends_by_units() {
     assert_eq!((s, e), (Pos::body(0, 0), Pos::body(0, 6)));
 }
 
+/// On a slow machine a quick drag over a word and the Delete after it arrive in one frame: the Delete takes what the drag
+/// selected, not the character at the caret from before it.
+#[test]
+fn delete_in_the_frame_of_a_drag_deletes_the_dragged_text() {
+    use egui::{Event, Modifiers, PointerButton};
+    let mut a = WordApp::new(lantern_word_engine::Session::new(lantern_word_doc::Document::new()), Default::default());
+    a.run("text.insert", json!({"text": "Alpha beta gamma"})).unwrap();
+    a.run("view.commentsPane", json!({"value": false})).unwrap();
+    let mut h = crate::test_harness::builder().with_size(egui::vec2(1440.0, 900.0)).with_step_dt(1.0 / 60.0).build_ui_state(
+        |ui, app: &mut WordApp| {
+            let ctx = ui.ctx().clone();
+            app.logic(&ctx);
+            app.ui(ui);
+        },
+        a,
+    );
+    for _ in 0..6 {
+        h.app_frame();
+    }
+    let at = |h: &mut H, offset: usize| {
+        let c = h.state_mut().session.layout().caret(&Pos::body(0, offset)).expect("caret");
+        page_to_screen(h.state_mut(), c.page, c.x + 1.0, c.top + c.height / 2.0).expect("on screen")
+    };
+    let (from, to) = (at(&mut h, 6), at(&mut h, 11));
+    let button = |pos: Pos2, pressed: bool| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+    let delete = |pressed: bool| Event::Key { key: egui::Key::Delete, physical_key: None, pressed, repeat: false, modifiers: Modifiers::NONE };
+    h.input_mut().events.extend([
+        Event::PointerMoved(from),
+        button(from, true),
+        Event::PointerMoved(from + (to - from) * 0.5),
+        Event::PointerMoved(to),
+        button(to, false),
+        delete(true),
+        delete(false),
+    ]);
+    for _ in 0..6 {
+        h.app_frame();
+    }
+    assert_eq!(h.state().session.doc.plain_text(StoryRef::Body).trim(), "Alpha gamma");
+}
+
 /// #3880: the status bar names the page being looked at. With the caret scrolled out of view, that
 /// is the page at the top of the window; while the caret is on screen, its page.
 #[test]

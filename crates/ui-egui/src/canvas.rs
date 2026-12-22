@@ -765,9 +765,24 @@ fn overshoot(target: (f32, f32), view: (f32, f32)) -> f64 {
 
 /// Runs the one page tool of this pass: the ink or table pen while one is on, else the text tool.
 fn run_page_tool(app: &mut WordApp, ui: &Ui, layout: &Arc<DocLayout>, body: &PageBody<'_>, pass: &ToolPass) -> ToolHostResponse {
-    // Page keys reach the page in every tool mode, once per pass, before the host runs.
+    // Page keys reach the page in every tool mode, once per pass. The framework ends a pass at a press, so keys that share
+    // a pass with one came before it and run first; keys that share a pass with a release follow the drag or click it ends
+    // (a quick drag over a word, then Delete), so they run after the host. A drag that began and ended in one frame
+    // reports its start in that pass and its release in the next.
     // PLAN: assumed `keys::page_input(app: &mut WordApp, input: &[EditorInput], pass: &ToolPass, ctx: &egui::Context)` (canvas-w10).
-    crate::keys::page_input(app, &pass.editor_input, pass, ui.ctx());
+    let after_host = matches!(pass.press.phase, lantern::behavior::PressPhase::DragStart { .. } | lantern::behavior::PressPhase::Release { .. });
+    if !after_host {
+        crate::keys::page_input(app, &pass.editor_input, pass, ui.ctx());
+    }
+    let response = run_active_tool(app, ui, layout, body, pass);
+    if after_host {
+        crate::keys::page_input(app, &pass.editor_input, pass, ui.ctx());
+    }
+    response
+}
+
+/// The ink or table pen while one is on, else the text tool.
+fn run_active_tool(app: &mut WordApp, ui: &Ui, layout: &Arc<DocLayout>, body: &PageBody<'_>, pass: &ToolPass) -> ToolHostResponse {
     let host = ToolHost::new().enabled(!app.modal_open());
     if let Some(mut tool) = crate::ink::active_tool(app, body) {
         return host.run(ui, pass, &mut tool);
