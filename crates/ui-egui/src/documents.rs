@@ -536,6 +536,52 @@ mod tests {
         assert_eq!(titles(&a), ["Document1", "Document2"]);
     }
 
+    /// Ctrl+N on the Start screen shows the blank document, as a click on Blank document does, and the page takes the
+    /// typing.
+    #[test]
+    fn ctrl_n_on_the_start_screen_shows_the_new_document() {
+        let mut a = app();
+        a.ui.start_screen = true;
+        assert!(a.start_screen());
+        let mut h = harness(a);
+        crate::test_harness::frames(&mut h, 4);
+        assert!(h.state().ui.backstage && !h.state().has_document());
+        h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::N);
+        crate::test_harness::frames(&mut h, 6);
+        assert!(h.state().has_document());
+        assert!(!h.state().ui.backstage, "the new document shows");
+        h.event(egui::Event::Text("QQ".into()));
+        crate::test_harness::frames(&mut h, 3);
+        assert_eq!(text(h.state()), "QQ", "the typing reached the page");
+    }
+
+    /// The File page covers the document: shortcuts for its text run nothing until the page closes, also those pressed in
+    /// one frame. Ctrl+N there opens and shows a new document.
+    #[test]
+    fn shortcuts_on_the_file_page_do_not_edit_the_document_behind_it() {
+        let mut a = app();
+        a.windows.start_with_document_tabs(true);
+        a.run("text.insert", json!({"text": "Kept"})).unwrap();
+        a.run("select.all", json!({})).unwrap();
+        a.run("edit.copy", json!({})).unwrap();
+        let first = a.session.document_id();
+        a.run("ui.backstage", json!({"value": true, "page": "home"})).unwrap();
+        let mut h = harness(a);
+        crate::test_harness::frames(&mut h, 4);
+        let before = h.state().session.rev();
+        let chord = |key, pressed| egui::Event::Key { key, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::COMMAND };
+        let keys = [egui::Key::B, egui::Key::V, egui::Key::Enter, egui::Key::Z];
+        h.input_mut().events.extend(keys.into_iter().flat_map(|key| [chord(key, true), chord(key, false)]));
+        crate::test_harness::frames(&mut h, 4);
+        assert!(h.state().ui.backstage, "the File page stays");
+        assert_eq!((h.state().session.rev(), text(h.state())), (before, "Kept".to_string()), "nothing reached the covered document");
+
+        h.input_mut().events.extend([chord(egui::Key::N, true), chord(egui::Key::N, false)]);
+        crate::test_harness::frames(&mut h, 6);
+        assert_ne!(h.state().session.document_id(), first);
+        assert!(!h.state().ui.backstage, "the new document shows");
+    }
+
     /// #7672: a template opened from File › Home after Ctrl+W takes typing without a click on the page. The tile's
     /// press moves egui focus at the end of its pass, so a focus request made in that pass was lost.
     #[test]

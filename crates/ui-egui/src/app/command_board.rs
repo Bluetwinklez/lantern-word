@@ -403,6 +403,10 @@ impl WordApp {
             let id = fired.command.id.as_str();
             let params = if fired.command.params.is_null() { json!({}) } else { fired.command.params.clone() };
             let from_key = fired.source == FireSource::Key;
+            // The File page covers the document: a shortcut for its text (Paste, Bold, a page break) runs nothing there.
+            if from_key && self.ui.backstage && !super::commands::works_behind_file_page(id) {
+                continue;
+            }
             let empty_comment = id == "review.newComment" && params.get("text").and_then(Value::as_str).is_none_or(|t| t.trim().is_empty());
 
             let (id, params) = if id == "edit.pasteFormat" && from_key { self.paste_format_command(ctx, fired.mods, params) } else { (id, params) };

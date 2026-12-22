@@ -433,6 +433,11 @@ impl WordApp {
             // Older copies remain available through File > Recover.
             self.recovery_seen = true;
             self.sync_document();
+            // Started with the File page showing (Ctrl+N on Home), it shows the document, as a click on Blank document does.
+            if self.ui.backstage && matches!(id, "file.new" | "file.newFromTemplate" | "file.open") {
+                self.ui.backstage = false;
+                self.canvas.focus_page_after_pass();
+            }
         }
         if let Ok(v) = &r {
             self.note_file_on_disk(id, params, v);
@@ -1539,6 +1544,12 @@ pub(crate) fn works_without_document(id: &str) -> bool {
             | "ui.touchpadScrollSpeed"
             | "ui.checkForUpdates"
     ) || id.starts_with("help.")
+}
+
+/// Commands a shortcut runs while the File page covers the document: what works with no document, and saving, printing
+/// and the rest of File. Every other command acts on the document behind the page, which the user can't see.
+pub(crate) fn works_behind_file_page(id: &str) -> bool {
+    works_without_document(id) || id.starts_with("file.") || id == "view.fullScreen" || (id.starts_with("ui.") && !id.starts_with("ui.zotero."))
 }
 
 /// Commands that save, export, print, send or replace the document: comment text still being
