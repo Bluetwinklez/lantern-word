@@ -401,7 +401,7 @@ pub(super) fn home(row: &mut RibbonRow<'_>, app: &mut WordApp) {
             });
         });
     });
-    row.group(ribbon_group("paragraph", "Paragraph", "paragraph", Some("para.dialog")), |ui| {
+    row.group(ribbon_group("paragraph", "Paragraph", "alignLeft", Some("para.dialog")), |ui| {
         let rp = app.session.doc.para_at(&app.session.sel.focus).map(|_| lantern_word_engine::cmd::para::selection_para(&app.session));
         let lists = lantern_word_engine::cmd::para::list_buttons(&app.session.doc, rp.as_ref().and_then(|r| r.numbering));
         // Alignment is shown as it reads on the page, so Left and Right swap in a right-to-left paragraph.
