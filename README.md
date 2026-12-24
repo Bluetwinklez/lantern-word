@@ -4,9 +4,31 @@ An open-source word processor for Windows. Part of the [Lantern](https://github.
 
 ## Install
 
-Install it from [Lantern](https://github.com/Bluetwinklez/lantern), which keeps it up to date, or download
-`lantern-word-<version>-windows-x64.msi` from [Releases](https://github.com/Bluetwinklez/lantern-word/releases)
-and check it against `SHA256SUMS.txt`.
+- **[Lantern](https://github.com/Bluetwinklez/lantern)** installs the app and keeps it up to date.
+- **[Lantern Suite setup](https://github.com/Bluetwinklez/lantern-suite)** installs all nine Lantern editors at once.
+- **[Releases](https://github.com/Bluetwinklez/lantern-word/releases)** has `lantern-word-<version>-windows-x64.msi`. Check it against
+  `SHA256SUMS.txt`.
+
+Windows x64 only. The builds are not code-signed, so Windows asks before running them.
+
+## Command line and automation
+
+`lantern-word-cli` runs the same engine without the window: [MCP server](docs/mcp.md).
+
+## Building from source
+
+Rust 1.95 or newer. From the repository root:
+
+```powershell
+cargo run -p lantern-word                                # start the app
+cargo test --workspace --exclude xtask --exclude lantern-word-web
+./packaging/windows/package.ps1 -Arch x64                # build the MSI (needs WiX 5.0.2)
+```
+
+Release builds also use the `lantern-fonts` and `lantern-i18n` repositories. The exact revisions and variables are in
+[`.github/workflows/lantern.yml`](.github/workflows/lantern.yml). A push to `main` runs the tests and publishes a release when
+the version in `Cargo.toml` is new. More: [architecture](docs/architecture.md), [file formats](docs/file-format-parity.md),
+[known gaps](docs/gaps.md).
 
 ## Origin and licence
 

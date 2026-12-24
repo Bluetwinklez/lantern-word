@@ -189,8 +189,8 @@ mod tests {
         fixture.by_role(Role::TABLE).first().expect("the credits table shows").rect
     }
 
-    /// Verifies that Lantern Word's `about(AboutTab::Models)` (`AboutLayout::Listed` with the baked
-    /// `MODELS` table) fits within the dialog and refits its `Company` column when narrowed.
+    /// Verifies that the Models tab of Lantern Word's About (`AboutLayout::Listed`, with a sample row
+    /// because the baked `MODELS` table is empty) fits within the dialog and refits its `Company` column when narrowed.
     /// The original drag-then-content-change refit check (#5588) belongs in `lantern-libs` and is
     /// tracked in `Bluetwinklez/lantern-libs#3372`.
     #[test]
@@ -202,7 +202,8 @@ mod tests {
         let shown_host = Rc::clone(&host);
         let mut fixture = Fixture::new(move |ui| shown_host.borrow_mut().run(ui));
         fixture.room(wide);
-        host.borrow_mut().open(about(AboutTab::Models));
+        let credits = Credits::new(Vec::new(), vec![ModelCredit::new("Company", "Model", "1").work(4, 100, 10)], 4);
+        host.borrow_mut().open(HostedAbout::new(about_info(), credits).tab(AboutTab::Models).layout(AboutLayout::Listed));
         fixture.settle();
 
         let wide_table = table_rect(&fixture);
